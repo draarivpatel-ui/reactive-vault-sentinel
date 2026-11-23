@@ -60,7 +60,11 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
     uint256 public cooldownSec;
 
     /// @notice ReactVM-side replay and cooldown state (per deployment copy).
-    uint256 public lastSeq;
+    ///         Sequence space is per asset on the origin feed, so replay
+    ///         tracking keys on the emitting asset: a wildcard sentinel
+    ///         watching several assets must not let one asset's seq shadow
+    ///         another's.
+    mapping(address => uint256) public lastSeq;
     uint256 public lastFiredAt;
 
     /// @notice RN-side bookkeeping for the current rule set.
@@ -125,9 +129,9 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
 
         (uint256 priceE8,, uint256 seq) = abi.decode(log.data, (uint256, uint256, uint256));
 
-        // Anti-replay: sequence numbers must strictly increase per deployment copy.
-        if (seq <= lastSeq) return;
-        lastSeq = seq;
+        // Anti-replay: sequence numbers must strictly increase per asset.
+        if (seq <= lastSeq[asset]) return;
+        lastSeq[asset] = seq;
 
         uint8 action;
         if (stopLossE8 != 0 && priceE8 <= stopLossE8) {

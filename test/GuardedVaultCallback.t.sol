@@ -59,7 +59,7 @@ contract GuardedVaultCallbackTest is Test {
         emit StopLossExecuted(asset, 1700e8, 1, 1 ether, 0);
         _call(1, 1700e8, 1);
         assertEq(vault.exposureBps(), 0);
-        assertEq(vault.lastSeq(), 1);
+        assertEq(vault.lastSeq(asset), 1);
         assertEq(vault.recordCount(), 1);
     }
 
@@ -196,6 +196,17 @@ contract GuardedVaultCallbackTest is Test {
         vm.prank(proxy);
         vm.expectRevert(abi.encodeWithSelector(GuardedVaultCallback.DuplicateExecution.selector, 4));
         vault.executeGuardrail(deployer, 1, asset, 90e8, 4);
+    }
+
+    function test_sameSeqDifferentAssetExecutes() public {
+        _call(1, 100e8, 1);
+        address other = makeAddr("asset2");
+        // Replay defense is per asset: another asset's own seq=1 is fresh.
+        vm.prank(proxy);
+        vault.executeGuardrail(deployer, 1, other, 100e8, 1);
+        assertEq(vault.recordCount(), 2);
+        assertEq(vault.lastSeq(asset), 1);
+        assertEq(vault.lastSeq(other), 1);
     }
 
     // ---------- arm/disarm ----------

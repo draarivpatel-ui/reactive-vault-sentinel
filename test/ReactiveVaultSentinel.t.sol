@@ -157,7 +157,7 @@ contract ReactiveVaultSentinelTest is Test {
         vm.recordLogs();
         sentinel.react(_log(2500e8, 1));
         assertEq(_callbackCount(), 0);
-        assertEq(sentinel.lastSeq(), 1); // seq still consumed (ordering bookkeeping)
+        assertEq(sentinel.lastSeq(asset), 1); // seq still consumed (ordering bookkeeping)
     }
 
     function test_reactOneAboveStopLossSilent() public {
@@ -178,7 +178,7 @@ contract ReactiveVaultSentinelTest is Test {
         vm.recordLogs();
         sentinel.react(l);
         assertEq(_callbackCount(), 0);
-        assertEq(sentinel.lastSeq(), 0);
+        assertEq(sentinel.lastSeq(asset), 0);
     }
 
     function test_reactWrongChainIgnored() public {
@@ -197,7 +197,7 @@ contract ReactiveVaultSentinelTest is Test {
         vm.recordLogs();
         sentinel.react(_logAsset(asset2, 1, 1, ORIGIN, feed));
         assertEq(_callbackCount(), 0);
-        assertEq(sentinel.lastSeq(), 0);
+        assertEq(sentinel.lastSeq(asset2), 0);
     }
 
     function test_reactWildcardAssetAccepted() public {
@@ -208,6 +208,19 @@ contract ReactiveVaultSentinelTest is Test {
         uint256 n;
         for (uint256 i = 0; i < logs.length; i++) if (logs[i].topics[0] == CALLBACK_SIG) n++;
         assertEq(n, 1);
+    }
+
+    function test_reactWildcardSeqIsPerAsset() public {
+        ReactiveVaultSentinel s = _deploy(address(0), SL, TP, CD);
+        vm.recordLogs();
+        s.react(_logAsset(asset, 1700e8, 1, ORIGIN, feed));
+        vm.warp(block.timestamp + CD + 1);
+        // The second asset's own seq=1 must not be shadowed by the first
+        // asset's seq=1: replay tracking is per asset.
+        s.react(_logAsset(asset2, 1700e8, 1, ORIGIN, feed));
+        assertEq(_callbackCount(), 2);
+        assertEq(s.lastSeq(asset), 1);
+        assertEq(s.lastSeq(asset2), 1);
     }
 
     // ---------- replay + cooldown ----------

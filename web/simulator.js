@@ -52,14 +52,14 @@
       origin: { seq: {}, latest: {}, ticks: [] },
       // reactive network copy (RN) + ReactVM copy (rvm)
       rn: { subscriptionActive: true },
-      rvm: { lastSeq: 0, lastFiredAt: 0, fired: [] },
+      rvm: { lastSeq: {}, lastFiredAt: 0, fired: [] },
       // destination chain (GuardedVaultCallback)
       dest: {
         guard: { stopLossE8: 0, takeProfitE8: 0, armed: false },
         paused: false,
         equityWei: 0,
         exposureBps: BPS_DENOMINATOR,
-        lastSeq: 0,
+        lastSeq: {},
         executionLog: []
       },
       trace: [],
@@ -172,10 +172,10 @@
         return stage("reactive", false, "react", "unwatched asset, ignored");
       }
       var d = log.data;
-      if (d.seq <= sim.rvm.lastSeq) {
-        return stage("reactive", false, "react", "replay rejected: seq " + d.seq + " <= " + sim.rvm.lastSeq);
+      if (d.seq <= (sim.rvm.lastSeq[asset] || 0)) {
+        return stage("reactive", false, "react", "replay rejected: seq " + d.seq + " <= " + (sim.rvm.lastSeq[asset] || 0) + " for " + asset);
       }
-      sim.rvm.lastSeq = d.seq;
+      sim.rvm.lastSeq[asset] = d.seq;
       var action = 0;
       if (sim.config.stopLossE8 > 0 && d.priceE8 <= sim.config.stopLossE8) action = ACTION_STOP_LOSS;
       else if (sim.config.takeProfitE8 > 0 && d.priceE8 >= sim.config.takeProfitE8) action = ACTION_TAKE_PROFIT;
@@ -215,14 +215,14 @@
         return stage("vault", false, "executeGuardrail", "BadAction " + action);
       }
       if (!g.guard.armed) return stage("vault", false, "executeGuardrail", "NotArmed");
-      if (seq <= g.lastSeq) return stage("vault", false, "executeGuardrail", "DuplicateExecution seq=" + seq);
+      if (seq <= (g.lastSeq[asset] || 0)) return stage("vault", false, "executeGuardrail", "DuplicateExecution seq=" + seq);
       if (action === ACTION_STOP_LOSS && !(g.guard.stopLossE8 > 0 && priceE8 <= g.guard.stopLossE8)) {
         return stage("vault", false, "executeGuardrail", "PriceNotBreached: " + priceE8 + " > sl " + g.guard.stopLossE8);
       }
       if (action === ACTION_TAKE_PROFIT && !(g.guard.takeProfitE8 > 0 && priceE8 >= g.guard.takeProfitE8)) {
         return stage("vault", false, "executeGuardrail", "PriceNotBreached: " + priceE8 + " < tp " + g.guard.takeProfitE8);
       }
-      g.lastSeq = seq;
+      g.lastSeq[asset] = seq;
       var before = g.exposureBps;
       var after = action === ACTION_STOP_LOSS ? 0 : Math.floor(before / 2);
       var moved = Math.floor((g.equityWei * (before - after)) / BPS_DENOMINATOR);

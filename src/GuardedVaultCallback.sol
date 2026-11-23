@@ -74,7 +74,7 @@ contract GuardedVaultCallback is AbstractCallback {
     bool public paused;
     uint256 public equityWei;
     uint256 public exposureBps;
-    uint256 public lastSeq;
+    mapping(address => uint256) public lastSeq;
     uint256 private locked_;
 
     GuardConfig public guard;
@@ -130,7 +130,7 @@ contract GuardedVaultCallback is AbstractCallback {
             revert BadAction(action);
         }
         if (!guard.armed) revert NotArmed();
-        if (seq <= lastSeq) revert DuplicateExecution(seq);
+        if (seq <= lastSeq[asset]) revert DuplicateExecution(seq);
 
         // Destination-side re-verification: the callback is authentic, but the
         // vault still insists the price actually breaches the armed threshold.
@@ -143,7 +143,7 @@ contract GuardedVaultCallback is AbstractCallback {
                 revert PriceNotBreached(priceE8);
             }
         }
-        lastSeq = seq;
+        lastSeq[asset] = seq;
 
         uint256 exposureBefore = exposureBps;
         uint256 exposureAfter;

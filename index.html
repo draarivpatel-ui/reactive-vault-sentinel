@@ -168,7 +168,9 @@
     $("r-sl").textContent = fmtE8(sim.config.stopLossE8) + " USD";
     $("r-tp").textContent = fmtE8(sim.config.takeProfitE8) + " USD";
     $("r-cd").textContent = sim.config.cooldownSec + "s";
-    $("r-state").textContent = sim.rvm.lastSeq + " / " + (sim.rvm.lastFiredAt ? "+" + (sim.now - sim.rvm.lastFiredAt) + "s" : "-");
+    var rLastSeq = sim.config.watchedAsset ? (sim.rvm.lastSeq[sim.config.watchedAsset] || 0)
+      : Math.max(0, ...Object.values(sim.rvm.lastSeq));
+    $("r-state").textContent = rLastSeq + " / " + (sim.rvm.lastFiredAt ? "+" + (sim.now - sim.rvm.lastFiredAt) + "s" : "-");
     $("d-eq").textContent = fmtWei(sim.dest.equityWei);
     $("d-exp").textContent = (sim.dest.exposureBps / 100).toFixed(0) + "%";
     $("d-guard").textContent = sim.dest.guard.armed ? "armed" : "disarmed";

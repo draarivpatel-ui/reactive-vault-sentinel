@@ -151,11 +151,20 @@ test("breach after cooldown window fires again", () => {
   assert.equal(sim.dest.executionLog.length, 2);
 });
 
+test("wildcard sentinel tracks seq per asset so interleaved assets both fire", () => {
+  const sim = createSimulator({ ...CFG, watchedAsset: null, cooldownSec: 0 });
+  sim.emitTick(1700e8, { asset: "0xAAA" });
+  sim.emitTick(1700e8, { asset: "0xBBB" });
+  assert.equal(sim.dest.executionLog.length, 2);
+  assert.equal(sim.rvm.lastSeq["0xAAA"], 1);
+  assert.equal(sim.rvm.lastSeq["0xBBB"], 1);
+});
+
 test("non-breaching ticks still consume seq for ordering", () => {
   const sim = createSimulator(CFG);
   sim.emitTick(2500e8);
   sim.emitTick(2400e8);
-  assert.equal(sim.rvm.lastSeq, 2);
+  assert.equal(sim.rvm.lastSeq[CFG.watchedAsset], 2);
 });
 
 test("wrong chain id is ignored", () => {
@@ -168,7 +177,7 @@ test("wrong chain id is ignored", () => {
     data: { priceE8: 1, timestamp: sim.now, seq: 1 },
   });
   assert.equal(sim.dest.executionLog.length, 0);
-  assert.equal(sim.rvm.lastSeq, 0);
+  assert.equal(sim.rvm.lastSeq[CFG.watchedAsset] || 0, 0);
 });
 
 test("wrong emitter contract is ignored", () => {
