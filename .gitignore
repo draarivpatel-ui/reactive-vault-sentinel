@@ -1,0 +1,19 @@
+# Foundry
+out/
+cache/
+broadcast/
+
+# Environment - never commit secrets
+.env
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+
+# Scratch
+*.log
+*.wav
+demo/*.mp4
+voice-ref.txt

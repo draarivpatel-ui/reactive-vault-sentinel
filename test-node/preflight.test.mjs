@@ -1,0 +1,227 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  CHAINS,
+  CALLBACK_PROXIES,
+  parseEnv,
+  looksPlaceholder,
+  validateEnv,
+  deployCommands,
+  rpcPost,
+  checkTools,
+  main,
+} from "../scripts/reactive-preflight.mjs";
+
+const FAKE_KEY = "aa".repeat(32); // 64 hex chars, not a real key
+const GOOD_ENV = {
+  PRIVATE_KEY: FAKE_KEY,
+  DESTINATION_CHAIN_ID: "84532",
+  WATCHED_ASSET: "0x0000000000000000000000000000000000000001",
+  STOP_LOSS_E8: "180000000000",
+  TAKE_PROFIT_E8: "320000000000",
+  CALLBACK_PROXY: "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
+};
+
+test("documented chain constants match live-verified values", () => {
+  assert.equal(CHAINS.lasna.chainId, 5318007);
+  assert.equal(CHAINS.baseSepolia.chainId, 84532);
+  assert.equal(CHAINS.unichainSepolia.chainId, 1301);
+  assert.equal(CHAINS.lasna.rpc, "https://lasna-rpc.rnk.dev");
+});
+
+test("callback proxy constants match live docs", () => {
+  assert.equal(CALLBACK_PROXIES[84532], "0x476F44b11F5C942c58f4c8E3d0300E5710743585");
+  assert.equal(CALLBACK_PROXIES[1301], "0x775c9B990ADe401060B78D0e98684eEf8d2466C1");
+});
+
+test("parseEnv handles comments, whitespace and quotes", () => {
+  const env = parseEnv("# comment\nA = 1\nB='two'\nC=\"three\"\n\nD=x\n");
+  assert.equal(env.A, "1");
+  assert.equal(env.B, "two");
+  assert.equal(env.C, "three");
+  assert.equal(env.D, "x");
+});
+
+test("parseEnv ignores malformed lines", () => {
+  const env = parseEnv("not a kv line\nGOOD=1\n=BAD\n");
+  assert.equal(env.GOOD, "1");
+  assert.equal(Object.keys(env).length, 1);
+});
+
+test("looksPlaceholder catches template values", () => {
+  assert.equal(looksPlaceholder("paste-your-testnet-private-key"), true);
+  assert.equal(looksPlaceholder("0x0000000000000000000000000000000000000000"), true);
+  assert.equal(looksPlaceholder(FAKE_KEY), false);
+});
+
+test("validateEnv passes on a complete env", () => {
+  const res = validateEnv(GOOD_ENV);
+  assert.equal(res.ok, true);
+  assert.equal(res.problems.length, 0);
+});
+
+test("validateEnv flags every missing required key", () => {
+  const res = validateEnv({});
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.length >= 5);
+  assert.ok(res.problems.every((p) => /missing/.test(p)));
+});
+
+test("validateEnv flags placeholder private key without echoing it", () => {
+  const res = validateEnv({ ...GOOD_ENV, PRIVATE_KEY: "paste-your-key" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /PRIVATE_KEY/.test(p)));
+  assert.ok(res.problems.every((p) => !p.includes("paste-your-key")));
+});
+
+test("validateEnv rejects malformed private key shape", () => {
+  const res = validateEnv({ ...GOOD_ENV, PRIVATE_KEY: "deadbeef" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /64 hex/.test(p)));
+});
+
+test("validateEnv rejects non-address WATCHED_ASSET", () => {
+  const res = validateEnv({ ...GOOD_ENV, WATCHED_ASSET: "0x123" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /WATCHED_ASSET/.test(p)));
+});
+
+test("validateEnv rejects unknown destination chain", () => {
+  const res = validateEnv({ ...GOOD_ENV, DESTINATION_CHAIN_ID: "999" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /callback proxy/.test(p)));
+});
+
+test("validateEnv accepts Unichain Sepolia destination", () => {
+  const res = validateEnv({
+    ...GOOD_ENV,
+    DESTINATION_CHAIN_ID: "1301",
+    CALLBACK_PROXY: "0x775c9B990ADe401060B78D0e98684eEf8d2466C1",
+  });
+  assert.equal(res.ok, true);
+});
+
+test("validateEnv rejects wrong proxy for declared chain", () => {
+  const res = validateEnv({
+    ...GOOD_ENV,
+    DESTINATION_CHAIN_ID: "1301", // Unichain but Base proxy left in place
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /does not match/.test(p)));
+});
+
+test("validateEnv rejects non-numeric thresholds", () => {
+  const res = validateEnv({ ...GOOD_ENV, STOP_LOSS_E8: "1.8k" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /STOP_LOSS_E8/.test(p)));
+});
+
+test("deployCommands emit the 3-step flow with correct sigs", () => {
+  const cmds = deployCommands(GOOD_ENV);
+  const joined = cmds.join("\n");
+  assert.match(joined, /deployOrigin\(\)/);
+  assert.match(joined, /deployDestination\(\)/);
+  assert.match(joined, /deployReactive\(\)/);
+  assert.match(joined, /armDestination\(\)/);
+  assert.match(joined, /publishTick\(\)/);
+  assert.match(joined, /\$BASE_SEPOLIA_RPC/);
+  assert.match(joined, /\$LASNA_RPC/);
+});
+
+test("deployCommands switches to Unichain RPC for chain 1301", () => {
+  const cmds = deployCommands({ ...GOOD_ENV, DESTINATION_CHAIN_ID: "1301" });
+  assert.match(cmds.join("\n"), /\$UNICHAIN_SEPOLIA_RPC/);
+});
+
+test("deployCommands never embed secret values", () => {
+  const cmds = deployCommands(GOOD_ENV).join("\n");
+  assert.ok(!cmds.includes(FAKE_KEY));
+});
+
+test("rpcPost posts jsonrpc and returns result", async () => {
+  let seen;
+  const fakeFetch = async (url, opts) => {
+    seen = { url, body: JSON.parse(opts.body) };
+    return { json: async () => ({ jsonrpc: "2.0", id: 1, result: "0x14a34" }) };
+  };
+  const out = await rpcPost("https://example.test", "eth_chainId", [], fakeFetch);
+  assert.equal(out, "0x14a34");
+  assert.equal(seen.body.method, "eth_chainId");
+});
+
+test("rpcPost throws on rpc error object", async () => {
+  const fakeFetch = async () => ({ json: async () => ({ error: { message: "boom" } }) });
+  await assert.rejects(() => rpcPost("u", "eth_chainId", [], fakeFetch), /boom/);
+});
+
+test("rpcPost propagates network failure", async () => {
+  const fakeFetch = async () => { throw new Error("conn refused"); };
+  await assert.rejects(() => rpcPost("u", "eth_chainId", [], fakeFetch), /conn refused/);
+});
+
+test("checkTools reports versions from injected exec", () => {
+  const tools = checkTools((cmd) => (cmd === "forge" ? "forge 1.10.0" : "cast 1.10.0"));
+  assert.equal(tools.length, 2);
+  assert.ok(tools.every((t) => t.ok));
+});
+
+test("checkTools reports missing tools without throwing", () => {
+  const tools = checkTools(() => { throw new Error("not found"); });
+  assert.ok(tools.every((t) => !t.ok));
+});
+
+test("main offline returns nonzero when .env missing and tools stubbed bad", async () => {
+  const lines = [];
+  const fails = await main(["--offline"], {
+    root: "/nonexistent-root-xyz",
+    execImpl: () => { throw new Error("no forge"); },
+    log: (m) => lines.push(m),
+  });
+  assert.ok(fails > 0);
+  const out = lines.join("\n");
+  assert.match(out, /PREFLIGHT FAIL/);
+  assert.match(out, /forge/);
+});
+
+test("main prints deploy commands section", async () => {
+  const lines = [];
+  await main(["--offline"], {
+    root: "/nonexistent-root-xyz",
+    execImpl: () => "forge 1.10.0",
+    log: (m) => lines.push(m),
+  });
+  assert.match(lines.join("\n"), /deployOrigin\(\)/);
+});
+
+test("main never prints the private key value", async () => {
+  const lines = [];
+  const dir = await import("node:fs").then((fs) => fs.mkdtempSync("/tmp/rv-preflight-"));
+  await import("node:fs").then((fs) =>
+    fs.writeFileSync(`${dir}/.env`, `PRIVATE_KEY=${FAKE_KEY}\nDESTINATION_CHAIN_ID=84532\nWATCHED_ASSET=0x0000000000000000000000000000000000000001\nSTOP_LOSS_E8=1\nTAKE_PROFIT_E8=2\n`)
+  );
+  await main(["--offline"], {
+    root: dir,
+    execImpl: () => "forge 1.10.0",
+    log: (m) => lines.push(m),
+  });
+  const out = lines.join("\n");
+  assert.ok(!out.includes(FAKE_KEY), "private key value leaked into output");
+  assert.match(out, /PRIVATE_KEY: <set>/);
+});
+
+test("main offline reports pass only when env and tools are good", async () => {
+  const fs = await import("node:fs");
+  const dir = fs.mkdtempSync("/tmp/rv-preflight-");
+  fs.writeFileSync(
+    `${dir}/.env`,
+    `PRIVATE_KEY=${FAKE_KEY}\nDESTINATION_CHAIN_ID=84532\nWATCHED_ASSET=0x0000000000000000000000000000000000000001\nSTOP_LOSS_E8=1\nTAKE_PROFIT_E8=2\nCALLBACK_PROXY=0x476F44b11F5C942c58f4c8E3d0300E5710743585\n`
+  );
+  const lines = [];
+  const fails = await main(["--offline"], {
+    root: dir,
+    execImpl: () => "forge 1.10.0",
+    log: (m) => lines.push(m),
+  });
+  assert.equal(fails, 0);
+  assert.match(lines.join("\n"), /PREFLIGHT PASS/);
+});

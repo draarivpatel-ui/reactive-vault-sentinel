@@ -1,0 +1,15 @@
+{
+  "name": "reactive-vault-sentinel",
+  "version": "1.0.0",
+  "description": "Autonomous cross-chain stop-loss and take-profit vault sentinel on Reactive Network (Lasna testnet). Set It and Forget It track, Reactive Omni Buildathon.",
+  "license": "MIT",
+  "private": false,
+  "scripts": {
+    "test": "node --test test-node/",
+    "preflight": "node scripts/reactive-preflight.mjs",
+    "audit": "node scripts/cdp-audit.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

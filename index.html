@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReactiveVault Sentinel - Cross-Chain Simulator</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #12181f; --panel2: #0e141b; --line: #1f2a35;
+    --ink: #e8eef4; --dim: #8fa3b3; --acc: #5ac8fa; --ok: #35d07f; --bad: #ff5f56;
+    --warn: #f5b84c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 26px; font-weight: 700; letter-spacing: .2px; margin: 4px 0 18px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 0 0 10px; text-transform: uppercase; letter-spacing: .08em; }
+  .flow { display: grid; grid-template-columns: minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr); gap: 0; align-items: stretch; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; transition: border-color .2s; }
+  .card.hit { border-color: var(--acc); }
+  .card .name { font-weight: 650; font-size: 14px; }
+  .card .sub { color: var(--dim); font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
+  .kv { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; padding: 3px 0; color: var(--dim); }
+  .kv b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; text-align: right; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; align-items: center; }
+  button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; font: 600 13px/1 inherit; cursor: pointer; }
+  button:hover { border-color: var(--acc); }
+  button.danger { border-color: #4a2320; color: var(--bad); }
+  button.good { border-color: #14452e; color: var(--ok); }
+  .sliderRow { display: flex; gap: 10px; align-items: center; flex: 1 1 320px; min-width: 240px; }
+  input[type=range] { flex: 1; accent-color: var(--acc); min-width: 0; }
+  .pill { font-family: var(--mono); font-size: 12px; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 10px; color: var(--ink); white-space: nowrap; }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 14px; margin-top: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  #trace { height: 340px; overflow-y: auto; font-family: var(--mono); font-size: 12px; }
+  .tr { padding: 4px 6px; border-left: 3px solid var(--line); margin: 4px 0; border-radius: 4px; background: var(--panel2); }
+  .tr .st { color: var(--dim); display: inline-block; min-width: 76px; }
+  .tr.ok { border-left-color: var(--ok); }
+  .tr.fail { border-left-color: var(--bad); }
+  .tr.fail .lb { color: var(--bad); }
+  .tr.ok .lb { color: var(--ink); }
+  svg { width: 100%; height: auto; display: block; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 10px; }
+  .stat { font-family: var(--mono); font-size: 12px; }
+  @media (max-width: 760px) {
+    .flow { grid-template-columns: minmax(0,1fr); gap: 8px; }
+    .arrow { transform: rotate(90deg); padding: 0; }
+    .grid2 { grid-template-columns: minmax(0,1fr); }
+    h1 { font-size: 22px; }
+    .wrap { padding: 18px 12px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ReactiveVault Sentinel</h1>
+
+  <div class="flow" id="flow">
+    <div class="card" id="card-origin">
+      <h2>Origin - Base Sepolia 84532</h2>
+      <div class="name">OriginPriceFeed</div>
+      <div class="sub" id="o-addr">0x0R1G1Nfeed</div>
+      <div class="kv"><span>latest price</span><b id="o-price">-</b></div>
+      <div class="kv"><span>latest seq</span><b id="o-seq">0</b></div>
+      <div class="kv"><span>ticks emitted</span><b id="o-ticks">0</b></div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="card" id="card-reactive">
+      <h2>Reactive Network - Lasna 5318007</h2>
+      <div class="name">ReactiveVaultSentinel</div>
+      <div class="sub">react(LogRecord) in ReactVM</div>
+      <div class="kv"><span>subscription</span><b id="r-sub">active</b></div>
+      <div class="kv"><span>stop-loss</span><b id="r-sl">-</b></div>
+      <div class="kv"><span>take-profit</span><b id="r-tp">-</b></div>
+      <div class="kv"><span>cooldown</span><b id="r-cd">-</b></div>
+      <div class="kv"><span>last seq / fired at</span><b id="r-state">0 / 0</b></div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="card" id="card-dest">
+      <h2>Destination - Guarded Vault</h2>
+      <div class="name">GuardedVaultCallback</div>
+      <div class="sub" id="d-proxy">proxy 0x476F...3585</div>
+      <div class="kv"><span>equity</span><b id="d-eq">-</b></div>
+      <div class="kv"><span>exposure</span><b id="d-exp">100%</b></div>
+      <div class="kv"><span>guard</span><b id="d-guard">armed</b></div>
+      <div class="kv"><span>records</span><b id="d-rec">0</b></div>
+      <div class="kv"><span>paused</span><b id="d-pause">no</b></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="sliderRow">
+      <span class="pill">price <b id="sliderVal">2500.00</b> USD</span>
+      <input type="range" id="priceSlider" min="500" max="4500" step="5" value="2500">
+    </div>
+    <button id="btnEmit" class="good">Emit tick</button>
+    <button id="btnSL">Breach stop-loss</button>
+    <button id="btnTP">Breach take-profit</button>
+    <button id="btnWalk">Random walk x12</button>
+    <button id="btnTime">+70s</button>
+  </div>
+  <div class="controls">
+    <button id="btnArm">Arm guardrails</button>
+    <button id="btnDisarm">Disarm</button>
+    <button id="btnPause" class="danger">Pause vault</button>
+    <button id="btnPauseSent" class="danger">Pause sentinel</button>
+    <button id="btnForge" class="danger">Forge callback</button>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Cross-chain trace</h2>
+      <div id="trace"></div>
+    </div>
+    <div class="panel">
+      <h2>Vault equity curve</h2>
+      <svg id="equitySvg" viewBox="0 0 560 300" role="img" aria-label="vault equity curve"></svg>
+      <div class="stat" id="eqStats"></div>
+    </div>
+  </div>
+
+  <div class="note">Offline simulation of the on-chain loop - nothing here touches a network. Real testnet deploy steps live in README.md.</div>
+</div>
+
+<script src="web/simulator.js"></script>
+<script>
+(function () {
+  var sim = SentinelSim.createSimulator({});
+  var $ = function (id) { return document.getElementById(id); };
+  var STAGE_CARD = { origin: "card-origin", delivery: "card-reactive", reactive: "card-reactive", callback: "card-dest", vault: "card-dest", dest: "card-dest" };
+
+  function fmtE8(v) { return (v / 1e8).toFixed(2); }
+  function fmtWei(v) { return v.toLocaleString("en-US") + " wei"; }
+
+  function flash(stage) {
+    var id = STAGE_CARD[stage]; if (!id) return;
+    var el = $(id); el.classList.add("hit");
+    setTimeout(function () { el.classList.remove("hit"); }, 380);
+  }
+
+  function renderTrace(from) {
+    var box = $("trace");
+    for (var i = from || 0; i < sim.trace.length; i++) {
+      var t = sim.trace[i];
+      var div = document.createElement("div");
+      div.className = "tr " + (t.ok ? "ok" : "fail");
+      var st = document.createElement("span"); st.className = "st"; st.textContent = t.stage;
+      var lb = document.createElement("span"); lb.className = "lb"; lb.textContent = " " + t.label;
+      var dt = document.createElement("div"); dt.style.color = "var(--dim)"; dt.style.paddingLeft = "84px"; dt.textContent = t.detail;
+      div.appendChild(st); div.appendChild(lb); if (t.detail) div.appendChild(dt);
+      box.appendChild(div); flash(t.stage);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderState() {
+    var a = sim.config.watchedAsset;
+    var seq = sim.origin.seq[a] || 0;
+    var last = sim.origin.latest[a];
+    $("o-price").textContent = last ? fmtE8(last) + " USD" : "-";
+    $("o-seq").textContent = seq;
+    $("o-ticks").textContent = seq;
+    $("r-sub").textContent = sim.rn.subscriptionActive ? "active" : "paused";
+    $("r-sl").textContent = fmtE8(sim.config.stopLossE8) + " USD";
+    $("r-tp").textContent = fmtE8(sim.config.takeProfitE8) + " USD";
+    $("r-cd").textContent = sim.config.cooldownSec + "s";
+    $("r-state").textContent = sim.rvm.lastSeq + " / " + (sim.rvm.lastFiredAt ? "+" + (sim.now - sim.rvm.lastFiredAt) + "s" : "-");
+    $("d-eq").textContent = fmtWei(sim.dest.equityWei);
+    $("d-exp").textContent = (sim.dest.exposureBps / 100).toFixed(0) + "%";
+    $("d-guard").textContent = sim.dest.guard.armed ? "armed" : "disarmed";
+    $("d-rec").textContent = sim.dest.executionLog.length;
+    $("d-pause").textContent = sim.dest.paused ? "yes" : "no";
+    $("btnPause").textContent = sim.dest.paused ? "Unpause vault" : "Pause vault";
+    $("btnPauseSent").textContent = sim.rn.subscriptionActive ? "Pause sentinel" : "Resume sentinel";
+    $("eqStats").textContent = "records=" + sim.dest.executionLog.length +
+      "  equity=" + fmtWei(sim.dest.equityWei) + "  exposure=" + (sim.dest.exposureBps / 100).toFixed(0) + "%";
+  }
+
+  function renderCurve() {
+    var svg = $("equitySvg");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var pts = sim.equityCurve();
+    var W = 560, H = 300, P = 30;
+    var maxE = 1; for (var i = 0; i < pts.length; i++) maxE = Math.max(maxE, pts[i].equity);
+    var ns = "http://www.w3.org/2000/svg";
+    function el(n, attrs) { var e = document.createElementNS(ns, n); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+    for (var g = 0; g <= 4; g++) {
+      var y = P + (H - 2 * P) * g / 4;
+      svg.appendChild(el("line", { x1: P, y1: y, x2: W - 10, y2: y, stroke: "#1f2a35", "stroke-width": 1 }));
+    }
+    if (pts.length < 2) return;
+    var d = "";
+    var col = [];
+    for (var j = 0; j < pts.length; j++) {
+      var x = P + (W - P - 10) * j / (pts.length - 1);
+      var yv = P + (H - 2 * P) * (1 - pts[j].equity / maxE);
+      d += (j === 0 ? "M" : "L") + x.toFixed(1) + " " + yv.toFixed(1);
+      col.push([x, yv, pts[j]]);
+    }
+    svg.appendChild(el("path", { d: d, fill: "none", stroke: "#5ac8fa", "stroke-width": 2 }));
+    for (var c = 0; c < col.length; c++) {
+      var p = col[c];
+      var isFire = p[2].event === "tick" && (p[2].after != null);
+      var ev = p[2].event;
+      var fire = ev === "tick" && sim.dest.executionLog.some(function (r) { return r.t === p[2].t; });
+      svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: fire ? 5 : 3, fill: fire ? "#ff5f56" : "#8fa3b3" }));
+    }
+    var tx = document.createElementNS(ns, "text");
+    tx.setAttribute("x", P); tx.setAttribute("y", 16); tx.setAttribute("fill", "#8fa3b3"); tx.setAttribute("font-size", "11");
+    tx.textContent = "max " + maxE.toLocaleString("en-US") + " wei";
+    svg.appendChild(tx);
+  }
+
+  function sync() { renderState(); renderCurve(); }
+  var seen = 0;
+  function after(fn) {
+    return function () { fn.apply(null, arguments); renderTrace(seen); seen = sim.trace.length; sync(); };
+  }
+
+  $("priceSlider").addEventListener("input", function () { $("sliderVal").textContent = Number(this.value).toFixed(2); });
+  $("btnEmit").addEventListener("click", after(function () {
+    var p = Math.round(Number($("priceSlider").value) * 1e8);
+    sim.emitTick(p); sim.origin.latest[sim.config.watchedAsset] = p;
+  }));
+  $("btnSL").addEventListener("click", after(function () {
+    var p = sim.config.stopLossE8 - 1e8;
+    sim.emitTick(p); sim.origin.latest[sim.config.watchedAsset] = p;
+  }));
+  $("btnTP").addEventListener("click", after(function () {
+    var p = sim.config.takeProfitE8 + 1e8;
+    sim.emitTick(p); sim.origin.latest[sim.config.watchedAsset] = p;
+  }));
+  $("btnWalk").addEventListener("click", after(function () { sim.randomWalk(12, { dt: 70 }); }));
+  $("btnTime").addEventListener("click", after(function () { sim.tickTime(70); }));
+  $("btnArm").addEventListener("click", after(function () { sim.armGuardrail(sim.config.stopLossE8, sim.config.takeProfitE8); }));
+  $("btnDisarm").addEventListener("click", after(function () { sim.disarmGuardrail(); }));
+  $("btnPause").addEventListener("click", after(function () { sim.dest.paused ? sim.unpauseVault() : sim.pauseVault(); }));
+  $("btnPauseSent").addEventListener("click", after(function () { sim.rn.subscriptionActive ? sim.pauseSentinel() : sim.resumeSentinel(); }));
+  $("btnForge").addEventListener("click", after(function () {
+    sim.forgeCallback("0xATTACKER", "0xATTACKER", { action: 1, asset: sim.config.watchedAsset, priceE8: 1, seq: 999 });
+  }));
+
+  renderTrace(0); seen = sim.trace.length; sync();
+})();
+</script>
+</body>
+</html>
