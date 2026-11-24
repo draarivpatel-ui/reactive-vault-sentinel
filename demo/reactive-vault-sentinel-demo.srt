@@ -1,0 +1,112 @@
+1
+00:00:00,520 --> 00:00:05,163
+ReactiveVault Sentinel is an autonomous cross-chain guardrail for a vault position.
+
+2
+00:00:05,353 --> 00:00:12,284
+A price feed on Base Sepolia, a sentinel on the Reactive Lasna testnet, and a guarded vault on the destination chain.
+
+3
+00:00:12,474 --> 00:00:17,915
+No bots, no cron, no keepers. The network itself delivers every price event.
+
+4
+00:00:18,505 --> 00:00:23,998
+The OriginPriceFeed emits permissioned price ticks, each stamped with a per-asset sequence number.
+
+5
+00:00:24,188 --> 00:00:29,130
+On Lasna, the sentinel's react function fires a callback only on a real breach.
+
+6
+00:00:29,320 --> 00:00:35,547
+The vault authenticates the caller, the deployer identity, and the breach itself before moving a single wei.
+
+7
+00:00:36,137 --> 00:00:38,447
+A routine tick flows through the whole loop.
+
+8
+00:00:38,637 --> 00:00:45,593
+The origin stamps a sequence number, delivery hands the log to react, and with nothing breached the sentinel stays quiet.
+
+9
+00:00:46,183 --> 00:00:50,349
+Now the price runs through the armed take profit at thirty two hundred dollars.
+
+10
+00:00:50,539 --> 00:00:58,247
+react emits the callback, the proxy delivers it, the vault re-verifies every gate, and TakeProfitExecuted halves the exposure.
+
+11
+00:00:58,437 --> 00:01:02,640
+Each execution lands on the equity curve and in the deterministic record log.
+
+12
+00:01:03,230 --> 00:01:07,072
+A second breach inside the cooldown window is suppressed at the sentinel.
+
+13
+00:01:07,262 --> 00:01:13,166
+Sixty seconds must pass between callbacks, built for a chain with two hundred millisecond blocks.
+
+14
+00:01:13,356 --> 00:01:19,196
+Advance the clock and the stop loss breach fires the same verified loop, taking the vault fully flat.
+
+15
+00:01:19,786 --> 00:01:26,779
+The vault can refuse on its own authority. With the emergency pause engaged, even a valid callback is rejected at the door.
+
+16
+00:01:26,969 --> 00:01:31,777
+Proxy delivered and identity verified, and still the paused vault turns it away.
+
+17
+00:01:31,967 --> 00:01:37,853
+A guardian call unpauses, the next breach executes, and the recovery path is proven end to end.
+
+18
+00:01:38,443 --> 00:01:42,831
+A forged callback injected straight at the vault never reaches the guardrail logic.
+
+19
+00:01:43,021 --> 00:01:48,192
+The sender is not the chain's callback proxy, so the very first gate rejects it outright.
+
+20
+00:01:48,782 --> 00:01:55,545
+Oracle drift is caught per asset. The feed, the sentinel, and the vault each keep a sequence counter keyed by asset.
+
+21
+00:01:55,735 --> 00:01:58,812
+Each asset advances its own counter independently.
+
+22
+00:01:59,002 --> 00:02:04,283
+Replay an old sequence number for one asset and the sentinel rejects it while the others keep flowing.
+
+23
+00:02:04,473 --> 00:02:11,009
+A breach still executes for the other assets, and a replayed delivery is rejected a second time by the vault itself.
+
+24
+00:02:11,599 --> 00:02:16,852
+One hundred sixteen Foundry tests and sixty six Node tests pass on this exact commit.
+
+25
+00:02:17,042 --> 00:02:21,094
+A headless audit drives real pointer clicks with zero console errors.
+
+26
+00:02:21,684 --> 00:02:29,893
+Proxy authentication, identity binding, per-asset replay defense, a timestamp cooldown, and independent re-verification.
+
+27
+00:02:30,083 --> 00:02:33,082
+The sentinel proposes, and the vault disposes.
+
+28
+00:02:33,272 --> 00:02:39,830
+Arm it once, walk away, and let the network stand guard. ReactiveVault Sentinel, Set It and Forget It.
+

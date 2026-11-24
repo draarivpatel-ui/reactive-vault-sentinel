@@ -1,0 +1,11 @@
+ReactiveVault Sentinel - verification proof
+commit: 03a5b31 (captured during scripts/record-demo.mjs)
+
+$ forge test
+  4 suites: 116 tests passed, 0 failed, 0 skipped
+$ node --test test-node/
+  tests 66, pass 66, fail 0
+$ node scripts/cdp-audit.mjs --out <scratch>
+  CDP AUDIT PASS: 0 console errors, 0 exceptions, 0 overflow, 2 screenshots
+$ hark_honesty_and_defect_harness.py --audit <repo>
+  Audited 77 files in reactive-vault-sentinel: 0 violation(s).
