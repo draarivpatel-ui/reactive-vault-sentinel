@@ -65,10 +65,18 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
     ///         watching several assets must not let one asset's seq shadow
     ///         another's.
     mapping(address => uint256) public lastSeq;
-    uint256 public lastFiredAt;
+    mapping(address => uint256) public lastFiredAt;
 
     /// @notice RN-side bookkeeping for the current rule set.
     bool public subscriptionActive;
+
+    /// @notice Narrow the network subscription to the watched asset when one
+    ///         is configured. Zero remains wildcard mode. This pushes the same
+    ///         filter into the Reactive subscription itself instead of paying
+    ///         delivery and ReactVM cost for every unrelated asset first.
+    function assetTopic() public view returns (uint256) {
+        return watchedAsset == address(0) ? REACTIVE_IGNORE : uint256(uint160(watchedAsset));
+    }
 
     constructor(
         address _owner,
@@ -86,6 +94,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
         }
         if (_originChainId == 0 || _destinationChainId == 0) revert ZeroChainId();
         if (_stopLossE8 == 0 && _takeProfitE8 == 0) revert BadThresholds();
+        if (_stopLossE8 != 0 && _takeProfitE8 != 0 && _stopLossE8 >= _takeProfitE8) revert BadThresholds();
 
         owner = _owner;
         originChainId = _originChainId;
@@ -102,7 +111,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
                 _originChainId,
                 _originFeed,
                 PRICE_UPDATED_TOPIC_0,
-                REACTIVE_IGNORE,
+                assetTopic(),
                 REACTIVE_IGNORE,
                 REACTIVE_IGNORE
             );
@@ -142,11 +151,12 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
             return;
         }
 
-        // Cooldown is measured on ReactVM time: a timestamp, never a block
-        // count (Base Sepolia produces 200ms blocks). Before the first fire
-        // (lastFiredAt == 0) there is no cooldown to enforce.
-        if (lastFiredAt != 0 && block.timestamp < lastFiredAt + cooldownSec) return;
-        lastFiredAt = block.timestamp;
+        // Cooldown is measured on ReactVM time per asset: a timestamp, never a
+        // block count (Base Sepolia produces 200ms blocks). Before the first
+        // fire for an asset there is no cooldown to enforce.
+        uint256 lastForAsset = lastFiredAt[asset];
+        if (lastForAsset != 0 && block.timestamp < lastForAsset + cooldownSec) return;
+        lastFiredAt[asset] = block.timestamp;
 
         // The first address argument is a placeholder: the destination
         // callback proxy overwrites it with the RVM ID of the deployer, which

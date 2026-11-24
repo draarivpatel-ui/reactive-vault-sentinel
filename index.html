@@ -283,8 +283,8 @@
   <ul class="inv" id="invariants" aria-label="Contract invariants">
     <li id="inv-proxy"><span class="k">Callback proxy gate</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
     <li id="inv-rvm"><span class="k">RVM id binding</span><span class="v"><span class="dot"></span><span class="val">bound</span><i class="meta"></i></span></li>
-    <li id="inv-replay"><span class="k">Per asset replay guard</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
-    <li id="inv-cool"><span class="k">Callback cooldown</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
+    <li id="inv-replay"><span class="k">Per asset replay and cooldown guard</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
+    <li id="inv-cool"><span class="k">Per asset callback cooldown</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
     <li id="inv-verify"><span class="k">Vault re-verification</span><span class="v"><span class="dot"></span><span class="val">armed</span><i class="meta"></i></span></li>
     <li id="inv-pause"><span class="k">Emergency pause</span><span class="v"><span class="dot"></span><span class="val">open</span><i class="meta"></i></span></li>
     <li id="inv-sub"><span class="k">Event subscription</span><span class="v"><span class="dot"></span><span class="val">active</span><i class="meta"></i></span></li>
@@ -405,7 +405,7 @@
   var counts = { forged: 0, replay: 0 };
   // The topology describes whichever engine instance and asset produced the last action.
   var focus = { inst: sim, asset: sim.config.watchedAsset, tag: "primary" };
-  function cooldownLeft(inst) { return inst.rvm.lastFiredAt ? Math.max(0, inst.rvm.lastFiredAt + inst.config.cooldownSec - inst.now) : 0; }
+  function cooldownLeft(inst, asset) { var a = asset || inst.config.watchedAsset; var last = inst.rvm.lastFiredAt[a] || 0; return last ? Math.max(0, last + inst.config.cooldownSec - inst.now) : 0; }
   var lastVerdict = {};
 
   function fmtE8(v) { return (v / 1e8).toFixed(2); }
@@ -767,7 +767,7 @@
     $("r-cd").textContent = sim.config.cooldownSec + "s";
     var rLastSeq = sim.config.watchedAsset ? (sim.rvm.lastSeq[sim.config.watchedAsset] || 0)
       : Math.max(0, ...Object.values(sim.rvm.lastSeq));
-    $("r-state").textContent = rLastSeq + " / " + (sim.rvm.lastFiredAt ? "+" + (sim.now - sim.rvm.lastFiredAt) + "s" : "-");
+    $("r-state").textContent = rLastSeq + " / " + ((sim.rvm.lastFiredAt[a] || 0) ? "+" + (sim.now - sim.rvm.lastFiredAt[a]) + "s" : "-");
     $("d-eq").textContent = fmtWei(sim.dest.equityWei);
     $("d-exp").textContent = (sim.dest.exposureBps / 100).toFixed(0) + "%";
     $("d-guard").textContent = sim.dest.guard.armed ? "armed" : "disarmed";

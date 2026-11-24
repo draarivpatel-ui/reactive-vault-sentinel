@@ -225,3 +225,24 @@ test("main offline reports pass only when env and tools are good", async () => {
   assert.equal(fails, 0);
   assert.match(lines.join("\n"), /PREFLIGHT PASS/);
 });
+
+
+test("validateEnv rejects inverted thresholds because the contracts reject them", () => {
+  const res = validateEnv({ ...GOOD_ENV, STOP_LOSS_E8: "320000000000", TAKE_PROFIT_E8: "180000000000" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /below TAKE_PROFIT/.test(p)));
+});
+
+test("validateEnv rejects unsupported origin chain", () => {
+  const res = validateEnv({ ...GOOD_ENV, ORIGIN_CHAIN_ID: "999" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /ORIGIN_CHAIN_ID/.test(p)));
+});
+
+test("deployCommands supports independent origin and destination chains", () => {
+  const cmds = deployCommands({ ...GOOD_ENV, ORIGIN_CHAIN_ID: "1301", DESTINATION_CHAIN_ID: "84532" }).join("\n");
+  assert.match(cmds, /origin feed on chain 1301, guarded vault on chain 84532/);
+  assert.match(cmds, /deployOrigin\(\)" --rpc-url \$UNICHAIN_SEPOLIA_RPC/);
+  assert.match(cmds, /deployDestination\(\)" --rpc-url \$BASE_SEPOLIA_RPC/);
+  assert.match(cmds, /publishTick\(\)" --rpc-url \$UNICHAIN_SEPOLIA_RPC/);
+});

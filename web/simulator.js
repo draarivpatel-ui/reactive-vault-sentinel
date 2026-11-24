@@ -52,7 +52,7 @@
       origin: { seq: {}, latest: {}, ticks: [] },
       // reactive network copy (RN) + ReactVM copy (rvm)
       rn: { subscriptionActive: true },
-      rvm: { lastSeq: {}, lastFiredAt: 0, fired: [] },
+      rvm: { lastSeq: {}, lastFiredAt: {}, fired: [] },
       // destination chain (GuardedVaultCallback)
       dest: {
         guard: { stopLossE8: 0, takeProfitE8: 0, armed: false },
@@ -90,6 +90,7 @@
 
     sim.armGuardrail = function (sl, tp) {
       if (!(sl > 0) && !(tp > 0)) return stage("dest", false, "armGuardrail", "both thresholds zero rejected");
+      if (sl > 0 && tp > 0 && sl >= tp) return stage("dest", false, "armGuardrail", "inverted thresholds rejected");
       sim.dest.guard = { stopLossE8: sl, takeProfitE8: tp, armed: true };
       return stage("dest", true, "armGuardrail", "sl=" + sl + " tp=" + tp);
     };
@@ -140,6 +141,11 @@
       var asset = opts.asset || sim.config.watchedAsset;
       sim.tickTime(num(opts.dt, 1));
       var start = sim.trace.length;
+      if (!(priceE8 > 0)) {
+        stage("origin", false, "PriceUpdated", "zero price rejected");
+        equityPoint("tick-invalid");
+        return sim.trace.slice(start);
+      }
       assetState(asset);
       sim.origin.seq[asset] += 1;
       var seq = opts.seq != null ? opts.seq : sim.origin.seq[asset];
@@ -180,10 +186,11 @@
       if (sim.config.stopLossE8 > 0 && d.priceE8 <= sim.config.stopLossE8) action = ACTION_STOP_LOSS;
       else if (sim.config.takeProfitE8 > 0 && d.priceE8 >= sim.config.takeProfitE8) action = ACTION_TAKE_PROFIT;
       if (action === 0) return stage("reactive", true, "react", "no guardrail breached, no callback");
-      if (sim.rvm.lastFiredAt !== 0 && sim.now < sim.rvm.lastFiredAt + sim.config.cooldownSec) {
-        return stage("reactive", false, "react", "cooldown active, callback suppressed");
+      var lastFire = sim.rvm.lastFiredAt[asset] || 0;
+      if (lastFire !== 0 && sim.now < lastFire + sim.config.cooldownSec) {
+        return stage("reactive", false, "react", "cooldown active for " + asset + ", callback suppressed");
       }
-      sim.rvm.lastFiredAt = sim.now;
+      sim.rvm.lastFiredAt[asset] = sim.now;
       var payload = { fn: "executeGuardrail(address,uint8,address,uint256,uint256)", action: action, asset: asset, priceE8: d.priceE8, seq: d.seq };
       stage("reactive", true, "Callback emitted", "dest=" + sim.config.destinationChainId + " gas=" + CALLBACK_GAS_LIMIT + " action=" + action + " seq=" + d.seq);
       return sim.deliverCallback(sim.config.callbackProxy, sim.config.deployerRvmId, payload);

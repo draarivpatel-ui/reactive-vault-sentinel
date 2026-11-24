@@ -373,3 +373,34 @@ test("stop-loss then take-profit both execute after cooldown", () => {
   assert.equal(sim.dest.executionLog.length, 2);
   assert.equal(sim.dest.executionLog[1].action, ACTION_TAKE_PROFIT);
 });
+
+
+test("cooldown is independent per asset in wildcard mode", () => {
+  const sim = createSimulator({ ...CFG, watchedAsset: null, cooldownSec: 60 });
+  sim.emitTick(1700e8, { asset: "0xAAA", dt: 1 });
+  sim.emitTick(1600e8, { asset: "0xBBB", dt: 2 });
+  assert.equal(sim.dest.executionLog.length, 2);
+  assert.ok(sim.rvm.lastFiredAt["0xAAA"] > 0);
+  assert.ok(sim.rvm.lastFiredAt["0xBBB"] > 0);
+});
+
+test("same asset cooldown remains strict", () => {
+  const sim = createSimulator({ ...CFG, watchedAsset: null, cooldownSec: 60 });
+  sim.emitTick(1700e8, { asset: "0xAAA", dt: 1 });
+  sim.emitTick(1600e8, { asset: "0xAAA", dt: 2 });
+  assert.equal(sim.dest.executionLog.length, 1);
+});
+
+test("zero price tick is rejected at the origin boundary", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(0);
+  assert.equal(sim.dest.executionLog.length, 0);
+  assert.ok(sim.trace.some((t) => t.stage === "origin" && !t.ok && /zero price/.test(t.detail)));
+});
+
+test("inverted thresholds are rejected when arming", () => {
+  const sim = createSimulator(CFG);
+  const ok = sim.armGuardrail(3200e8, 1800e8);
+  assert.equal(ok, false);
+  assert.ok(sim.trace.some((t) => /inverted thresholds/.test(t.detail)));
+});

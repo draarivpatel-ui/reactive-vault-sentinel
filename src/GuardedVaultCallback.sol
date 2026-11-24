@@ -181,6 +181,7 @@ contract GuardedVaultCallback is AbstractCallback {
     ///         whole setup adjustable without touching the Lasna sentinel.
     function armGuardrail(uint256 stopLossE8, uint256 takeProfitE8) external onlyOwner {
         if (stopLossE8 == 0 && takeProfitE8 == 0) revert BadThresholds();
+        if (stopLossE8 != 0 && takeProfitE8 != 0 && stopLossE8 >= takeProfitE8) revert BadThresholds();
         guard = GuardConfig({stopLossE8: stopLossE8, takeProfitE8: takeProfitE8, armed: true});
         emit GuardArmed(stopLossE8, takeProfitE8);
     }

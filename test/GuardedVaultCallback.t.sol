@@ -357,4 +357,17 @@ contract GuardedVaultCallbackTest is Test {
         vault.deposit{value: amount}();
         assertEq(vault.equityWei(), 1 ether + amount);
     }
+
+    function test_rejectArmInvertedThresholds() public {
+        vm.prank(deployer);
+        vm.expectRevert(GuardedVaultCallback.BadThresholds.selector);
+        vault.armGuardrail(3200e8, 1800e8);
+    }
+
+    function test_rejectArmEqualThresholds() public {
+        vm.prank(deployer);
+        vm.expectRevert(GuardedVaultCallback.BadThresholds.selector);
+        vault.armGuardrail(1800e8, 1800e8);
+    }
+
 }

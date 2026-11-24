@@ -125,3 +125,7 @@ DEMO.md                  testnet evidence template (fills after deploy)
 ## License
 
 MIT. See `LICENSE`.
+
+## Hardening additions
+
+The sentinel now pushes the watched asset into the Reactive subscription topic filter when a fixed asset is configured, so unrelated asset events are filtered by the network before they consume delivery and ReactVM work. Zero still means explicit wildcard mode. Callback cooldown and replay sequence state are independent per asset. Stop-loss must stay below take-profit when both are configured, matching the long-position vault model; inverted or equal thresholds revert in both the sentinel and the vault. The deploy flow supports independent `ORIGIN_CHAIN_ID` and `DESTINATION_CHAIN_ID` values, so the walkthrough can be genuinely cross-chain instead of silently forcing both sides onto one chain.

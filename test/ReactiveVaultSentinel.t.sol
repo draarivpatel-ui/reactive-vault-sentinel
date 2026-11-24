@@ -377,7 +377,7 @@ contract ReactiveVaultSentinelTest is Test {
         assertEq(svc.lastChainId(), ORIGIN);
         assertEq(svc.lastContract(), feed);
         assertEq(svc.lastTopic0(), s.PRICE_UPDATED_TOPIC_0());
-        assertEq(svc.lastTopic1(), REACTIVE_IGNORE);
+        assertEq(svc.lastTopic1(), uint256(uint160(asset)));
         assertEq(svc.lastTopic2(), REACTIVE_IGNORE);
         assertEq(svc.lastTopic3(), REACTIVE_IGNORE);
         assertTrue(s.subscriptionActive());
@@ -453,4 +453,55 @@ contract ReactiveVaultSentinelTest is Test {
         vm.expectRevert("Reactive Network only");
         sentinel.transferOwnership(makeAddr("x"));
     }
+
+    // ---------- hardening: threshold shape, filtered subscriptions, per-asset cooldown ----------
+
+    function test_revertInvertedThresholds() public {
+        vm.expectRevert(ReactiveVaultSentinel.BadThresholds.selector);
+        new ReactiveVaultSentinel(owner, ORIGIN, DEST, feed, vault, asset, TP, SL, CD);
+    }
+
+    function test_revertEqualThresholds() public {
+        vm.expectRevert(ReactiveVaultSentinel.BadThresholds.selector);
+        new ReactiveVaultSentinel(owner, ORIGIN, DEST, feed, vault, asset, SL, SL, CD);
+    }
+
+    function test_assetTopicIsFixedAssetOrWildcardIgnore() public {
+        assertEq(sentinel.assetTopic(), uint256(uint160(asset)));
+        ReactiveVaultSentinel wild = new ReactiveVaultSentinel(owner, ORIGIN, DEST, feed, vault, address(0), SL, TP, CD);
+        assertEq(wild.assetTopic(), REACTIVE_IGNORE);
+    }
+
+    function test_rnModeFixedAssetSubscriptionUsesAssetTopic() public {
+        (ReactiveVaultSentinel s, MockSystemContract svc) = _deployRnMode();
+        assertEq(svc.lastTopic1(), uint256(uint160(asset)));
+        assertEq(s.assetTopic(), uint256(uint160(asset)));
+    }
+
+    function test_rnModeWildcardSubscriptionUsesIgnore() public {
+        MockSystemContract impl = new MockSystemContract();
+        vm.etch(SERVICE, address(impl).code);
+        MockSystemContract svc = MockSystemContract(payable(SERVICE));
+        new ReactiveVaultSentinel(owner, ORIGIN, DEST, feed, vault, address(0), SL, TP, CD);
+        assertEq(svc.lastTopic1(), REACTIVE_IGNORE);
+    }
+
+    function test_cooldownIsIndependentPerAssetInWildcardMode() public {
+        ReactiveVaultSentinel wild = new ReactiveVaultSentinel(owner, ORIGIN, DEST, feed, vault, address(0), SL, TP, CD);
+        vm.recordLogs();
+        wild.react(_logAsset(asset, 1000e8, 1, ORIGIN, feed));
+        wild.react(_logAsset(asset2, 1000e8, 1, ORIGIN, feed));
+        assertEq(_callbackCount(), 2);
+        assertTrue(wild.lastFiredAt(asset) != 0);
+        assertTrue(wild.lastFiredAt(asset2) != 0);
+    }
+
+    function test_sameAssetCooldownStillSuppresses() public {
+        ReactiveVaultSentinel wild = new ReactiveVaultSentinel(owner, ORIGIN, DEST, feed, vault, address(0), SL, TP, CD);
+        vm.recordLogs();
+        wild.react(_logAsset(asset, 1000e8, 1, ORIGIN, feed));
+        wild.react(_logAsset(asset, 900e8, 2, ORIGIN, feed));
+        assertEq(_callbackCount(), 1);
+    }
+
 }

@@ -61,8 +61,8 @@ contract DeploySentinel is Script {
     function deployReactive() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
         address deployer = vm.addr(pk);
-        uint256 originChainId = vm.envOr("DESTINATION_CHAIN_ID", BASE_SEPOLIA_CHAIN_ID);
         uint256 destinationChainId = vm.envOr("DESTINATION_CHAIN_ID", BASE_SEPOLIA_CHAIN_ID);
+        uint256 originChainId = vm.envOr("ORIGIN_CHAIN_ID", destinationChainId);
         address originFeed = vm.envAddress("ORIGIN_FEED");
         address vaultCallback = vm.envAddress("VAULT_CALLBACK");
         address watchedAsset = vm.envOr("WATCHED_ASSET", address(0));
