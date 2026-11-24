@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // ReactiveVault Sentinel - deterministic narrated demo-capture pipeline.
 //
-//   nice -n 15 node scripts/record-demo.mjs [--voice Samantha] [--rate 165]
+//   nice -n 15 node scripts/record-demo.mjs [--omni-seed 1]
 //                                           [--skip-tests] [--keep-work]
 //
 // What it does, end to end:
-//   1. Synthesizes one audio chunk per narration cue with the local macOS
-//      `say` speech synthesizer (no API keys, no network), measures each
-//      chunk, and assembles narration.wav + timed .srt/.ass captions.
+//   1. Synthesizes one audio chunk per narration cue with local local
+//      OmniVoice clone (mlx-community/OmniVoice-bf16 via
+//      scripts/omnivoice_say.py - never macOS `say`; no API keys, no
+//      network), measures each chunk, and assembles narration.wav +
+//      timed .srt/.ass captions.
 //   2. Runs the repo's own verification (`forge test`, `node --test`,
 //      `scripts/cdp-audit.mjs`) and writes the real result lines to
 //      demo/test-proof.txt so the on-screen verification panel quotes the
@@ -33,6 +35,7 @@
 // port-9333 monitor browser, or any shared Chrome profile.
 
 import { spawn, execFileSync } from "node:child_process";
+import { homedir } from "node:os";
 import {
   mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync,
   existsSync, linkSync,
@@ -48,8 +51,10 @@ const arg = (n, d) => {
 };
 const flag = (n) => process.argv.includes("--" + n);
 
-const VOICE = arg("voice", "Samantha");
-const RATE = Number(arg("rate", "190"));
+const OMNI_PY = arg("omni-py", join(homedir(), "mlx-audio-venv", "bin", "python"));
+const OMNI_HELPER = join(ROOT, "scripts", "omnivoice_say.py");
+const OMNI_SEED = Number(arg("omni-seed", "1"));
+const ATEMPO = Number(process.env.REACTIVE_ATEMPO || "1.16"); // pace factor so the video stays <= 180 s
 const W = 1920, H = 1080, FPS = 30;
 const LEAD = 0.6, GAP_SENT = 0.32, GAP_SCENE = 0.72, TAIL = 1.0;
 const DEMO_DIR = join(ROOT, "demo");
@@ -267,7 +272,7 @@ function buildProof() {
 }
 
 /* ------------------------------------------------------------------ */
-/* TTS: one `say` chunk per cue -> measured narration.wav + .srt/.ass    */
+/* TTS: one OmniVoice chunk per cue -> narration.wav + .srt/.ass/.json   */
 /* ------------------------------------------------------------------ */
 
 function ff(cmdArgs, inherit = false) {
@@ -276,36 +281,68 @@ function ff(cmdArgs, inherit = false) {
 }
 const dur = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).trim());
 
+const TTS_CACHE = process.env.REACTIVE_TTS_CACHE || join(TMP, "tts");
+
 function synth() {
-  const sDir = join(TMP, "tts"); mkdirSync(sDir, { recursive: true });
+  const sDir = TTS_CACHE; mkdirSync(sDir, { recursive: true });
   const sil = (name, secs) => ff(["-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", String(secs), "-c:a", "pcm_s16le", join(sDir, name)]);
   sil("lead.wav", LEAD); sil("gap.wav", GAP_SENT); sil("pgap.wav", GAP_SCENE); sil("tail.wav", TAIL);
+
+  // One OmniVoice batch job covers every cue missing its wav (one model load).
+  const missing = [];
+  CUES.forEach((c, i) => {
+    const id = `c${String(i).padStart(3, "0")}`;
+    if (!existsSync(join(sDir, `${id}.wav`)) && !existsSync(join(sDir, `${id}.src.wav`)))
+      missing.push({ id, text: c.say, out: join(sDir, `${id}.src.wav`) });
+  });
+  if (missing.length) {
+    const job = join(TMP, "omnivoice-job.json");
+    writeFileSync(job, JSON.stringify({ seed: OMNI_SEED, units: missing }, null, 1) + "\n");
+    execFileSync("nice", ["-n", "15", OMNI_PY, OMNI_HELPER, job], { stdio: "inherit" });
+  }
+
   const cues = [], list = ["file 'lead.wav'"];
   let t = LEAD, prevScene = null;
   CUES.forEach((c, i) => {
-    const aiff = join(sDir, `c${String(i).padStart(3, "0")}.aiff`);
-    const wav = join(sDir, `c${String(i).padStart(3, "0")}.wav`);
-    execFileSync("say", ["-v", VOICE, "-r", String(RATE), "-o", aiff, c.say], { stdio: "inherit" });
-    ff(["-i", aiff, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav]);
+    const id = `c${String(i).padStart(3, "0")}`;
+    const src = join(sDir, `${id}.src.wav`);
+    const wav = join(sDir, `${id}.wav`);
+    if (!existsSync(wav)) ff(["-i", src, "-af", `atempo=${ATEMPO}`, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav]);
     const d = dur(wav);
     const gap = prevScene === null ? 0 : (prevScene === c.scene ? GAP_SENT : GAP_SCENE);
     if (gap) list.push(`file '${gap === GAP_SENT ? "gap.wav" : "pgap.wav"}'`);
     t += gap;
     cues.push({ ...c, start: t, dur: d });
-    list.push(`file 'c${String(i).padStart(3, "0")}.wav'`);
+    list.push(`file '${id}.wav'`);
     t += d;
     prevScene = c.scene;
   });
   list.push("file 'tail.wav'");
   const total = t + TAIL;
   writeFileSync(join(sDir, "list.txt"), list.join("\n") + "\n");
-  const wavOut = join(TMP, "narration.wav");
+  const wavOut = join(DEMO_DIR, "narration.wav");
   ff(["-f", "concat", "-safe", "0", "-i", join(sDir, "list.txt"), "-c", "copy", wavOut]);
   const wavDur = dur(wavOut);
   if (Math.abs(wavDur - total) > 1.0) {
     throw new Error(`narration.wav ${wavDur.toFixed(1)}s != computed ${total.toFixed(1)}s - concat dropped a segment`);
   }
   log(`narration ${total.toFixed(1)}s across ${cues.length} cues`);
+
+  // demo/timing.json: per-cue timings, same shape as the sibling pipelines.
+  const sceneIdx = new Map();
+  const timing = {
+    voice: "OmniVoice-bf16 (local voice clone)", seed: OMNI_SEED, sr: 24000,
+    lead: LEAD, gap_sent: GAP_SENT, gap_para: GAP_SCENE, tail: TAIL,
+    total: Math.round(total * 1000) / 1000, wav_seconds: Math.round(wavDur * 1000) / 1000,
+    words: cues.reduce((a, c) => a + c.say.split(/\s+/).length, 0),
+    sentences: cues.map((c) => {
+      if (!sceneIdx.has(c.scene)) sceneIdx.set(c.scene, sceneIdx.size);
+      const para = sceneIdx.get(c.scene);
+      const sent = cues.filter((x) => x.scene === c.scene).indexOf(c);
+      return { para, sent, text: c.say, dur: Math.round(c.dur * 1000) / 1000, start: Math.round(c.start * 1000) / 1000 };
+    }),
+  };
+  writeFileSync(join(DEMO_DIR, "timing.json"), JSON.stringify(timing, null, 1) + "\n");
   return { cues, total, wav: wavOut };
 }
 
@@ -350,7 +387,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     ass += `Dialogue: 0,${assTs(Math.max(0, c.start - 0.08))},${assTs(end)},Cap,,0,0,0,,${c.say}\n`;
   });
   writeFileSync(OUT_SRT, srt);
-  const assPath = join(TMP, "captions.ass");
+  const assPath = join(DEMO_DIR, "captions.ass");
   writeFileSync(assPath, ass);
   return assPath;
 }
@@ -589,9 +626,10 @@ function writeScriptMd(cues, total, stats) {
 
 Narrated walkthrough rendered by \`scripts/record-demo.mjs\` into
 \`reactive-vault-sentinel-demo.mp4\` (${total.toFixed(1)}s, 1920x1080, H.264 + AAC).
-Voiceover: macOS \`say\` (voice "${VOICE}", rate ${RATE}), one chunk per cue, gaps
-reassembled deterministically. Captions: burned into the video and shipped as the
-companion \`reactive-vault-sentinel-demo.srt\`.
+Voiceover: local OmniVoice clone (mlx-community/OmniVoice-bf16, seed
+${OMNI_SEED}), one chunk per cue, gaps reassembled deterministically. Captions:
+burned into the video and shipped as the companion
+\`reactive-vault-sentinel-demo.srt\`.
 
 ## Honesty note
 

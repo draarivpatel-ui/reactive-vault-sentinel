@@ -1,0 +1,210 @@
+{
+ "voice": "OmniVoice-bf16 (local voice clone)",
+ "seed": 1,
+ "sr": 24000,
+ "lead": 0.6,
+ "gap_sent": 0.32,
+ "gap_para": 0.72,
+ "tail": 1,
+ "total": 178.456,
+ "wav_seconds": 178.456,
+ "words": 452,
+ "sentences": [
+  {
+   "para": 0,
+   "sent": 0,
+   "text": "ReactiveVault Sentinel is an autonomous cross-chain guardrail for a vault position.",
+   "dur": 5.185,
+   "start": 0.6
+  },
+  {
+   "para": 0,
+   "sent": 1,
+   "text": "A price feed on Base Sepolia, a sentinel on the Reactive Lasna network, and a guarded vault on the destination chain.",
+   "dur": 6.973,
+   "start": 6.105
+  },
+  {
+   "para": 0,
+   "sent": 2,
+   "text": "The desk runs offline in simulator mode, and a seven check strip tracks every contract invariant live.",
+   "dur": 6.174,
+   "start": 13.398
+  },
+  {
+   "para": 1,
+   "sent": 0,
+   "text": "The topology traces the real pipeline, from the origin oracle to react, the callback proxy, and the guardian vault.",
+   "dur": 6.94,
+   "start": 20.292
+  },
+  {
+   "para": 1,
+   "sent": 1,
+   "text": "Every action lights only the hops it reached, emerald for a pass, amber for a warning, crimson for a rejection.",
+   "dur": 6.598,
+   "start": 27.552
+  },
+  {
+   "para": 2,
+   "sent": 0,
+   "text": "A routine tick flows through the whole loop.",
+   "dur": 2.665,
+   "start": 34.869
+  },
+  {
+   "para": 2,
+   "sent": 1,
+   "text": "The origin stamps a sequence number, the sweep crosses to react, and with nothing breached the sentinel stays quiet.",
+   "dur": 7.034,
+   "start": 37.854
+  },
+  {
+   "para": 3,
+   "sent": 0,
+   "text": "Now the price runs through the armed take profit at thirty two hundred dollars.",
+   "dur": 4.765,
+   "start": 45.608
+  },
+  {
+   "para": 3,
+   "sent": 1,
+   "text": "react emits the callback, the proxy delivers it, the vault re-verifies every gate, and the record lands in the executions table.",
+   "dur": 7.697,
+   "start": 50.693
+  },
+  {
+   "para": 3,
+   "sent": 2,
+   "text": "The exposure chart steps the vault down on every execution and pins each one with a marker.",
+   "dur": 5.455,
+   "start": 58.71
+  },
+  {
+   "para": 4,
+   "sent": 0,
+   "text": "A second breach inside the cooldown window is suppressed at the sentinel.",
+   "dur": 4.451,
+   "start": 64.885
+  },
+  {
+   "para": 4,
+   "sent": 1,
+   "text": "The sweep stalls amber at the reactive node. Sixty seconds must pass between callbacks on a two hundred millisecond block chain.",
+   "dur": 7.803,
+   "start": 69.656
+  },
+  {
+   "para": 4,
+   "sent": 2,
+   "text": "Advance the clock and the stop loss fires the same verified loop, taking the vault fully flat.",
+   "dur": 5.622,
+   "start": 77.778
+  },
+  {
+   "para": 5,
+   "sent": 0,
+   "text": "The vault can refuse on its own authority. With the emergency pause engaged, a valid callback is still rejected.",
+   "dur": 6.727,
+   "start": 84.121
+  },
+  {
+   "para": 5,
+   "sent": 1,
+   "text": "Proxy delivered, identity verified, and the paused vault still turns it away, burning crimson.",
+   "dur": 5.726,
+   "start": 91.168
+  },
+  {
+   "para": 5,
+   "sent": 2,
+   "text": "A guardian call unpauses, the next breach executes, and the recovery path is proven end to end.",
+   "dur": 5.668,
+   "start": 97.214
+  },
+  {
+   "para": 6,
+   "sent": 0,
+   "text": "A forged callback injected straight at the vault never reaches the guardrail logic.",
+   "dur": 5.115,
+   "start": 103.602
+  },
+  {
+   "para": 6,
+   "sent": 1,
+   "text": "The sender is not the chain's callback proxy, so the first gate rejects it and the forged sender stub flares crimson.",
+   "dur": 6.975,
+   "start": 109.037
+  },
+  {
+   "para": 7,
+   "sent": 0,
+   "text": "Oracle drift is caught per asset in the built-in inspector, a second engine in watch-all mode tracking every sequence.",
+   "dur": 7.152,
+   "start": 116.732
+  },
+  {
+   "para": 7,
+   "sent": 1,
+   "text": "Interleave ticks across all three assets and each counter advances on its own.",
+   "dur": 4.766,
+   "start": 124.204
+  },
+  {
+   "para": 7,
+   "sent": 2,
+   "text": "Replay a stale sequence on one asset and the sentinel rejects it while the others keep flowing.",
+   "dur": 5.738,
+   "start": 129.29
+  },
+  {
+   "para": 7,
+   "sent": 3,
+   "text": "A stop loss breach on another asset still runs the full verified loop, lighting every hop emerald.",
+   "dur": 5.903,
+   "start": 135.348
+  },
+  {
+   "para": 7,
+   "sent": 4,
+   "text": "Redeliver that same callback and the vault itself rejects the duplicate, replay defense at both layers.",
+   "dur": 6.321,
+   "start": 141.57
+  },
+  {
+   "para": 8,
+   "sent": 0,
+   "text": "One hundred sixteen Foundry tests and sixty six Node tests pass on this exact commit.",
+   "dur": 5.14,
+   "start": 148.611
+  },
+  {
+   "para": 8,
+   "sent": 1,
+   "text": "A headless audit drives real pointer clicks with zero console errors and a zero violation honesty pass.",
+   "dur": 6.287,
+   "start": 154.071
+  },
+  {
+   "para": 9,
+   "sent": 0,
+   "text": "Proxy authentication, identity binding, replay defense, a timestamp cooldown, and independent re-verification.",
+   "dur": 6.898,
+   "start": 161.078
+  },
+  {
+   "para": 9,
+   "sent": 1,
+   "text": "The sentinel proposes, and the vault disposes.",
+   "dur": 2.796,
+   "start": 168.296
+  },
+  {
+   "para": 9,
+   "sent": 2,
+   "text": "Arm it once, walk away, and let the network stand guard. ReactiveVault Sentinel, Set It and Forget It.",
+   "dur": 6.045,
+   "start": 171.412
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+[Script Info]
+Title: reactive-vault-sentinel demo captions
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,Helvetica,42,&H00FFFFFF,&H000019FF,&H88141414,&H00000000,-1,0,0,0,100,100,0,0,3,14,0,2,120,120,46,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.52,0:00:05.84,Cap,,0,0,0,,ReactiveVault Sentinel is an autonomous cross-chain guardrail for a vault position.
+Dialogue: 0,0:00:06.03,0:00:13.13,Cap,,0,0,0,,A price feed on Base Sepolia, a sentinel on the Reactive Lasna network, and a guarded vault on the destination chain.
+Dialogue: 0,0:00:13.32,0:00:19.62,Cap,,0,0,0,,The desk runs offline in simulator mode, and a seven check strip tracks every contract invariant live.
+Dialogue: 0,0:00:20.21,0:00:27.28,Cap,,0,0,0,,The topology traces the real pipeline, from the origin oracle to react, the callback proxy, and the guardian vault.
+Dialogue: 0,0:00:27.47,0:00:34.20,Cap,,0,0,0,,Every action lights only the hops it reached, emerald for a pass, amber for a warning, crimson for a rejection.
+Dialogue: 0,0:00:34.79,0:00:37.58,Cap,,0,0,0,,A routine tick flows through the whole loop.
+Dialogue: 0,0:00:37.77,0:00:44.94,Cap,,0,0,0,,The origin stamps a sequence number, the sweep crosses to react, and with nothing breached the sentinel stays quiet.
+Dialogue: 0,0:00:45.53,0:00:50.42,Cap,,0,0,0,,Now the price runs through the armed take profit at thirty two hundred dollars.
+Dialogue: 0,0:00:50.61,0:00:58.44,Cap,,0,0,0,,react emits the callback, the proxy delivers it, the vault re-verifies every gate, and the record lands in the executions table.
+Dialogue: 0,0:00:58.63,0:01:04.22,Cap,,0,0,0,,The exposure chart steps the vault down on every execution and pins each one with a marker.
+Dialogue: 0,0:01:04.81,0:01:09.39,Cap,,0,0,0,,A second breach inside the cooldown window is suppressed at the sentinel.
+Dialogue: 0,0:01:09.58,0:01:17.51,Cap,,0,0,0,,The sweep stalls amber at the reactive node. Sixty seconds must pass between callbacks on a two hundred millisecond block chain.
+Dialogue: 0,0:01:17.70,0:01:23.45,Cap,,0,0,0,,Advance the clock and the stop loss fires the same verified loop, taking the vault fully flat.
+Dialogue: 0,0:01:24.04,0:01:30.90,Cap,,0,0,0,,The vault can refuse on its own authority. With the emergency pause engaged, a valid callback is still rejected.
+Dialogue: 0,0:01:31.09,0:01:36.94,Cap,,0,0,0,,Proxy delivered, identity verified, and the paused vault still turns it away, burning crimson.
+Dialogue: 0,0:01:37.13,0:01:42.93,Cap,,0,0,0,,A guardian call unpauses, the next breach executes, and the recovery path is proven end to end.
+Dialogue: 0,0:01:43.52,0:01:48.77,Cap,,0,0,0,,A forged callback injected straight at the vault never reaches the guardrail logic.
+Dialogue: 0,0:01:48.96,0:01:56.06,Cap,,0,0,0,,The sender is not the chain's callback proxy, so the first gate rejects it and the forged sender stub flares crimson.
+Dialogue: 0,0:01:56.65,0:02:03.93,Cap,,0,0,0,,Oracle drift is caught per asset in the built-in inspector, a second engine in watch-all mode tracking every sequence.
+Dialogue: 0,0:02:04.12,0:02:09.02,Cap,,0,0,0,,Interleave ticks across all three assets and each counter advances on its own.
+Dialogue: 0,0:02:09.21,0:02:15.08,Cap,,0,0,0,,Replay a stale sequence on one asset and the sentinel rejects it while the others keep flowing.
+Dialogue: 0,0:02:15.27,0:02:21.30,Cap,,0,0,0,,A stop loss breach on another asset still runs the full verified loop, lighting every hop emerald.
+Dialogue: 0,0:02:21.49,0:02:27.94,Cap,,0,0,0,,Redeliver that same callback and the vault itself rejects the duplicate, replay defense at both layers.
+Dialogue: 0,0:02:28.53,0:02:33.80,Cap,,0,0,0,,One hundred sixteen Foundry tests and sixty six Node tests pass on this exact commit.
+Dialogue: 0,0:02:33.99,0:02:40.41,Cap,,0,0,0,,A headless audit drives real pointer clicks with zero console errors and a zero violation honesty pass.
+Dialogue: 0,0:02:40.100,0:02:48.03,Cap,,0,0,0,,Proxy authentication, identity binding, replay defense, a timestamp cooldown, and independent re-verification.
+Dialogue: 0,0:02:48.22,0:02:51.14,Cap,,0,0,0,,The sentinel proposes, and the vault disposes.
+Dialogue: 0,0:02:51.33,0:02:57.51,Cap,,0,0,0,,Arm it once, walk away, and let the network stand guard. ReactiveVault Sentinel, Set It and Forget It.

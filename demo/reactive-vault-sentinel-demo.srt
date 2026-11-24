@@ -1,112 +1,112 @@
 1
-00:00:00,520 --> 00:00:05,001
+00:00:00,520 --> 00:00:05,835
 ReactiveVault Sentinel is an autonomous cross-chain guardrail for a vault position.
 
 2
-00:00:05,191 --> 00:00:11,844
+00:00:06,025 --> 00:00:13,128
 A price feed on Base Sepolia, a sentinel on the Reactive Lasna network, and a guarded vault on the destination chain.
 
 3
-00:00:12,034 --> 00:00:17,670
+00:00:13,318 --> 00:00:19,622
 The desk runs offline in simulator mode, and a seven check strip tracks every contract invariant live.
 
 4
-00:00:18,260 --> 00:00:25,301
+00:00:20,212 --> 00:00:27,282
 The topology traces the real pipeline, from the origin oracle to react, the callback proxy, and the guardian vault.
 
 5
-00:00:25,491 --> 00:00:31,900
+00:00:27,472 --> 00:00:34,199
 Every action lights only the hops it reached, emerald for a pass, amber for a warning, crimson for a rejection.
 
 6
-00:00:32,490 --> 00:00:34,720
+00:00:34,789 --> 00:00:37,584
 A routine tick flows through the whole loop.
 
 7
-00:00:34,910 --> 00:00:41,344
+00:00:37,774 --> 00:00:44,938
 The origin stamps a sequence number, the sweep crosses to react, and with nothing breached the sentinel stays quiet.
 
 8
-00:00:41,934 --> 00:00:45,950
+00:00:45,528 --> 00:00:50,423
 Now the price runs through the armed take profit at thirty two hundred dollars.
 
 9
-00:00:46,140 --> 00:00:53,407
+00:00:50,613 --> 00:00:58,440
 react emits the callback, the proxy delivers it, the vault re-verifies every gate, and the record lands in the executions table.
 
 10
-00:00:53,597 --> 00:00:58,359
+00:00:58,630 --> 00:01:04,215
 The exposure chart steps the vault down on every execution and pins each one with a marker.
 
 11
-00:00:58,949 --> 00:01:02,653
+00:01:04,805 --> 00:01:09,386
 A second breach inside the cooldown window is suppressed at the sentinel.
 
 12
-00:01:02,843 --> 00:01:09,954
+00:01:09,576 --> 00:01:17,508
 The sweep stalls amber at the reactive node. Sixty seconds must pass between callbacks on a two hundred millisecond block chain.
 
 13
-00:01:10,144 --> 00:01:15,427
+00:01:17,698 --> 00:01:23,451
 Advance the clock and the stop loss fires the same verified loop, taking the vault fully flat.
 
 14
-00:01:16,017 --> 00:01:22,350
+00:01:24,041 --> 00:01:30,898
 The vault can refuse on its own authority. With the emergency pause engaged, a valid callback is still rejected.
 
 15
-00:01:22,540 --> 00:01:28,255
+00:01:31,088 --> 00:01:36,944
 Proxy delivered, identity verified, and the paused vault still turns it away, burning crimson.
 
 16
-00:01:28,445 --> 00:01:34,111
+00:01:37,134 --> 00:01:42,932
 A guardian call unpauses, the next breach executes, and the recovery path is proven end to end.
 
 17
-00:01:34,701 --> 00:01:38,927
+00:01:43,522 --> 00:01:48,767
 A forged callback injected straight at the vault never reaches the guardrail logic.
 
 18
-00:01:39,117 --> 00:01:45,357
+00:01:48,957 --> 00:01:56,062
 The sender is not the chain's callback proxy, so the first gate rejects it and the forged sender stub flares crimson.
 
 19
-00:01:45,947 --> 00:01:52,051
+00:01:56,652 --> 00:02:03,934
 Oracle drift is caught per asset in the built-in inspector, a second engine in watch-all mode tracking every sequence.
 
 20
-00:01:52,241 --> 00:01:56,479
+00:02:04,124 --> 00:02:09,020
 Interleave ticks across all three assets and each counter advances on its own.
 
 21
-00:01:56,669 --> 00:02:01,498
+00:02:09,210 --> 00:02:15,078
 Replay a stale sequence on one asset and the sentinel rejects it while the others keep flowing.
 
 22
-00:02:01,688 --> 00:02:07,087
+00:02:15,268 --> 00:02:21,300
 A stop loss breach on another asset still runs the full verified loop, lighting every hop emerald.
 
 23
-00:02:07,277 --> 00:02:12,873
+00:02:21,490 --> 00:02:27,941
 Redeliver that same callback and the vault itself rejects the duplicate, replay defense at both layers.
 
 24
-00:02:13,463 --> 00:02:18,519
+00:02:28,531 --> 00:02:33,801
 One hundred sixteen Foundry tests and sixty six Node tests pass on this exact commit.
 
 25
-00:02:18,709 --> 00:02:24,526
+00:02:33,991 --> 00:02:40,408
 A headless audit drives real pointer clicks with zero console errors and a zero violation honesty pass.
 
 26
-00:02:25,116 --> 00:02:32,514
+00:02:40,998 --> 00:02:48,026
 Proxy authentication, identity binding, replay defense, a timestamp cooldown, and independent re-verification.
 
 27
-00:02:32,704 --> 00:02:35,589
+00:02:48,216 --> 00:02:51,142
 The sentinel proposes, and the vault disposes.
 
 28
-00:02:35,779 --> 00:02:42,094
+00:02:51,332 --> 00:02:57,506
 Arm it once, walk away, and let the network stand guard. ReactiveVault Sentinel, Set It and Forget It.
 
