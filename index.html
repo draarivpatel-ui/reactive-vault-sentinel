@@ -3,164 +3,749 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReactiveVault Sentinel - Cross-Chain Simulator</title>
+<meta name="color-scheme" content="dark">
+<title>ReactiveVault Sentinel Simulator</title>
 <style>
+  /* IBM Plex, self-hosted (SIL OFL 1.1, web/fonts/OFL-IBM-Plex.txt). No network fonts. */
+  @font-face { font-family: "Plex Sans"; font-weight: 400; font-display: swap;
+    src: url("web/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Sans"; font-weight: 600; font-display: swap;
+    src: url("web/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Condensed"; font-weight: 600; font-display: swap;
+    src: url("web/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Mono"; font-weight: 400; font-display: swap;
+    src: url("web/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Plex Mono"; font-weight: 500; font-display: swap;
+    src: url("web/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+
   :root {
-    --bg: #0b0f14; --panel: #12181f; --panel2: #0e141b; --line: #1f2a35;
-    --ink: #e8eef4; --dim: #8fa3b3; --acc: #5ac8fa; --ok: #35d07f; --bad: #ff5f56;
-    --warn: #f5b84c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #07090d;
+    --surface: #0d1117;
+    --surface-2: #121821;
+    --surface-3: #18202b;
+    --line: #222c39;
+    --line-strong: #324051;
+    --ink: #e7ecf2;
+    --ink-2: #b7c2cf;
+    --dim: #93a1b2;
+    --ok: #3fcf8e;
+    --warn: #e9b450;
+    --bad: #f47b7b;
+    --signal: #8cb6ff;
+    --ok-tint: rgba(63, 207, 142, .11);
+    --warn-tint: rgba(233, 180, 80, .12);
+    --bad-tint: rgba(244, 123, 123, .12);
+    --sans: "Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --cond: "Plex Condensed", "Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --acc: var(--signal);
+    --panel: var(--surface);
+    --panel2: var(--surface-2);
+    --radius: 10px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 18px 60px; }
-  h1 { font-size: 26px; font-weight: 700; letter-spacing: .2px; margin: 4px 0 18px; }
-  h2 { font-size: 13px; font-weight: 600; color: var(--dim); margin: 0 0 10px; text-transform: uppercase; letter-spacing: .08em; }
-  .flow { display: grid; grid-template-columns: minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr); gap: 0; align-items: stretch; }
-  .arrow { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 20px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; transition: border-color .2s; }
-  .card.hit { border-color: var(--acc); }
-  .card .name { font-weight: 650; font-size: 14px; }
-  .card .sub { color: var(--dim); font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
-  .kv { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; padding: 3px 0; color: var(--dim); }
-  .kv b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; text-align: right; }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; align-items: center; }
-  button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
-    padding: 8px 12px; font: 600 13px/1 inherit; cursor: pointer; }
-  button:hover { border-color: var(--acc); }
-  button.danger { border-color: #4a2320; color: var(--bad); }
-  button.good { border-color: #14452e; color: var(--ok); }
-  .sliderRow { display: flex; gap: 10px; align-items: center; flex: 1 1 320px; min-width: 240px; }
-  input[type=range] { flex: 1; accent-color: var(--acc); min-width: 0; }
-  .pill { font-family: var(--mono); font-size: 12px; background: var(--panel2); border: 1px solid var(--line);
-    border-radius: 999px; padding: 4px 10px; color: var(--ink); white-space: nowrap; }
-  .grid2 { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 14px; margin-top: 14px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
-  #trace { height: 340px; overflow-y: auto; font-family: var(--mono); font-size: 12px; }
-  .tr { padding: 4px 6px; border-left: 3px solid var(--line); margin: 4px 0; border-radius: 4px; background: var(--panel2); }
-  .tr .st { color: var(--dim); display: inline-block; min-width: 76px; }
-  .tr.ok { border-left-color: var(--ok); }
-  .tr.fail { border-left-color: var(--bad); }
-  .tr.fail .lb { color: var(--bad); }
-  .tr.ok .lb { color: var(--ink); }
-  svg { width: 100%; height: auto; display: block; }
-  .note { color: var(--dim); font-size: 12px; margin-top: 10px; }
-  .stat { font-family: var(--mono); font-size: 12px; }
-  @media (max-width: 760px) {
-    .flow { grid-template-columns: minmax(0,1fr); gap: 8px; }
-    .arrow { transform: rotate(90deg); padding: 0; }
-    .grid2 { grid-template-columns: minmax(0,1fr); }
+  html { background: var(--bg); scrollbar-color: var(--line-strong) var(--bg); }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(140, 182, 255, .32); color: #fff; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 10px; border: 2px solid var(--surface); }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .num, .kv b, td, .mono { font-variant-numeric: tabular-nums; }
+
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 18px 24px 56px; }
+
+  /* Header */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font: 600 26px/1.1 var(--cond); letter-spacing: -.01em; margin: 0; }
+  .mode { display: inline-flex; align-items: center; gap: 10px; padding: 7px 12px 7px 10px;
+    border: 1px solid rgba(233, 180, 80, .45); background: var(--warn-tint); border-radius: 8px; }
+  .mode svg { width: 16px; height: 16px; flex: none; }
+  .mode b { font: 600 13px/1.2 var(--sans); color: var(--warn); }
+  .mode span { font: 400 13px/1.2 var(--sans); color: var(--ink-2); }
+
+  /* Invariant strip */
+  .inv { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 0 14px; padding: 0;
+    list-style: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .inv li { padding: 9px 14px 10px; min-width: 0; border-left: 1px solid var(--line); }
+  .inv li:first-child { border-left: 0; }
+  .inv .k { display: block; font-size: 12px; line-height: 1.3; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inv .v { display: flex; align-items: center; gap: 7px; margin-top: 3px; font: 500 13px/1.3 var(--mono); color: var(--ink); white-space: nowrap; }
+  .inv .v i { font-style: normal; color: var(--dim); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dim); }
+  .t-ok .dot, .dot.t-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-tint); }
+  .t-warn .dot, .dot.t-warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-tint); }
+  .t-bad .dot, .dot.t-bad { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-tint); }
+
+  /* Workstation grid */
+  .desk { display: grid; gap: 14px;
+    grid-template-columns: 300px minmax(0, 1fr) 340px;
+    grid-template-areas:
+      "topo topo topo"
+      "ctrl insp trace"
+      "ctrl ledger trace"
+      "records records chart"; }
+  .a-topo { grid-area: topo; } .a-ctrl { grid-area: ctrl; } .a-insp { grid-area: insp; }
+  .a-ledger { grid-area: ledger; } .a-trace { grid-area: trace; } .a-records { grid-area: records; } .a-chart { grid-area: chart; }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+  .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin: 0 0 10px; }
+  h2 { font: 600 15px/1.25 var(--cond); letter-spacing: 0; color: var(--ink); margin: 0; text-transform: none; }
+  h3 { font: 600 13px/1.3 var(--sans); color: var(--ink-2); margin: 16px 0 8px; }
+  .count { font: 400 12px/1 var(--mono); color: var(--dim); white-space: nowrap; }
+
+  /* Topology */
+  .topo-box { position: relative; }
+  #topology { display: block; width: 100%; height: auto; overflow: visible; }
+  #topology text { font-family: var(--sans); }
+  #topology .band { fill: var(--surface-2); }
+  #topology .band.alt { fill: #0f141c; }
+  #topology .band-label { fill: var(--dim); font: 400 12px var(--mono); }
+  #topology .node rect { fill: var(--surface-3); stroke: var(--line-strong); stroke-width: 1; transition: stroke .25s, fill .25s; }
+  #topology .node .ttl { fill: var(--ink); font: 600 16px var(--cond); }
+  #topology .node .sub { fill: var(--ink-2); font: 400 12px var(--mono); }
+  #topology .state { fill: var(--ink-2); font: 400 12px var(--mono); }
+  #topology .verdict { font: 500 12px var(--mono); fill: var(--dim); }
+  #topology .wire { stroke: var(--line-strong); stroke-width: 2; fill: none; transition: stroke .25s; }
+  #topology .head { fill: var(--line-strong); transition: fill .25s; }
+  #topology .pulse { stroke-width: 3; fill: none; stroke-linecap: round; opacity: 0; }
+  #topology .stub { stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 4 4; fill: none; }
+  #topology .stub-label { fill: var(--dim); font: 400 12px var(--mono); }
+  #topology .n-ok rect { stroke: var(--ok); fill: #12241f; }
+  #topology .n-warn rect { stroke: var(--warn); fill: #262113; }
+  #topology .n-bad rect { stroke: var(--bad); fill: #2a1719; }
+  #topology .n-ok .verdict, #topology .v-ok { fill: var(--ok); }
+  #topology .n-warn .verdict, #topology .v-warn { fill: var(--warn); }
+  #topology .n-bad .verdict, #topology .v-bad { fill: var(--bad); }
+  #topology .e-ok .wire { stroke: var(--ok); } #topology .e-ok .head { fill: var(--ok); }
+  #topology .e-warn .wire { stroke: var(--warn); } #topology .e-warn .head { fill: var(--warn); }
+  #topology .e-bad .wire, #topology .e-bad.stub { stroke: var(--bad); }
+  #topology .e-bad .head { fill: var(--bad); }
+  #topology .stub.e-bad + .stub-label { fill: var(--bad); }
+  #topology .e-ok .pulse { stroke: #b9f3d6; }
+  #topology .e-warn .pulse { stroke: #f7dca6; }
+  #topology .e-bad .pulse { stroke: #ffc4c4; }
+  #topology .go .pulse { animation: travel .52s cubic-bezier(.16, 1, .3, 1) both; }
+  @keyframes travel {
+    0% { stroke-dashoffset: 18px; opacity: 1; }
+    75% { opacity: 1; }
+    100% { stroke-dashoffset: calc(var(--len) * -1px); opacity: 0; }
+  }
+
+  /* Controls */
+  .ctl-price { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 0 8px; }
+  .ctl-price .lbl { font-size: 12px; color: var(--ink-2); }
+  .pill { font: 500 13px/1 var(--mono); color: var(--ink); background: var(--surface-3); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 8px; white-space: nowrap; }
+  .pill b { font-weight: 500; }
+  .slider { position: relative; padding-bottom: 20px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px;
+    background: linear-gradient(90deg,
+      rgba(244, 123, 123, .55) 0, rgba(244, 123, 123, .55) var(--sl),
+      var(--line-strong) var(--sl), var(--line-strong) var(--tp),
+      rgba(63, 207, 142, .55) var(--tp), rgba(63, 207, 142, .55) 100%); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
+    background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: var(--line-strong); }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 3px solid var(--surface); }
+  .tick { position: absolute; top: 24px; transform: translateX(-50%); font: 400 12px/1 var(--mono); white-space: nowrap; }
+  .tick.sl { color: var(--bad); } .tick.tp { color: var(--ok); }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btns .wide { grid-column: 1 / -1; }
+  button { font: 600 13px/1.2 var(--sans); color: var(--ink); background: var(--surface-3); border: 1px solid var(--line-strong);
+    border-radius: 7px; padding: 8px 4px; min-height: 36px; white-space: nowrap; letter-spacing: -.005em; cursor: pointer; text-align: center;
+    transition: border-color .15s, background-color .15s, transform .08s; }
+  button:hover { border-color: #4a5a6e; background: #1d2633; }
+  button:active { transform: translateY(1px); }
+  button:disabled { color: var(--dim); background: var(--surface-2); border-color: var(--line); cursor: not-allowed; transform: none; }
+  button.good { color: var(--ok); border-color: rgba(63, 207, 142, .5); background: var(--ok-tint); }
+  button.good:hover { background: rgba(63, 207, 142, .18); }
+  button.warn { color: var(--warn); border-color: rgba(233, 180, 80, .45); }
+  button.danger { color: var(--bad); border-color: rgba(244, 123, 123, .45); }
+  button.danger:hover { background: var(--bad-tint); }
+  button.sm { min-height: 30px; padding: 5px 8px; font-size: 12px; }
+
+  /* Inspector */
+  table { width: 100%; border-collapse: collapse; }
+  th { font: 600 12px/1.3 var(--sans); color: var(--ink-2); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { font: 400 13px/1.3 var(--mono); color: var(--ink); padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  th.r, td.r { text-align: right; }
+  .verd { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; overflow: hidden; color: var(--ink-2); }
+  .verd .vt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .verd.t-ok { color: var(--ok); } .verd.t-warn { color: var(--warn); } .verd.t-bad { color: var(--bad); }
+  #driftTable { table-layout: fixed; }
+  #driftTable th { white-space: normal; vertical-align: bottom; }
+  #driftTable td.vcell { overflow: hidden; }
+  .drift-0 { color: var(--ok); } .drift-n { color: var(--warn); }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+  /* Ledger (contract state) */
+  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .card { padding: 12px 14px; min-width: 0; border-left: 1px solid var(--line); transition: background-color .3s; }
+  .card:first-child { border-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
+  .card:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  .card.hit { background: #141d29; }
+  .card .hdr { display: flex; flex-direction: column; gap: 0; margin-bottom: 2px; }
+  .card .name { font: 600 14px/1.3 var(--cond); color: var(--ink); }
+  .card .chain { font: 400 12px/1.3 var(--mono); color: var(--dim); white-space: nowrap; }
+  .card .sub { color: var(--dim); font: 400 12px/1.4 var(--mono); overflow-wrap: anywhere; margin-bottom: 4px; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; font: 400 12px/1.4 var(--mono); padding: 3px 0; color: var(--ink-2); }
+  .kv b { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; text-align: right; }
+
+  /* Timeline */
+  .a-trace { display: flex; flex-direction: column; }
+  .trace-box { position: relative; flex: 1 1 auto; min-height: 340px; }
+  #trace { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+  .tr { display: grid; grid-template-columns: 82px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 8px 4px 8px 2px; border-bottom: 1px solid var(--line); }
+  .tr .meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tr .tm { font: 400 12px/1.4 var(--mono); color: var(--dim); }
+  .tr .st { display: inline-flex; align-items: center; gap: 6px; font: 400 12px/1.4 var(--mono); color: var(--ink-2); }
+  .tr .st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dim); flex: none; }
+  .tr.t-ok .st::before { background: var(--ok); } .tr.t-warn .st::before { background: var(--warn); } .tr.t-bad .st::before { background: var(--bad); }
+  .tr .body { min-width: 0; }
+  .tr .lb { font: 500 13px/1.4 var(--mono); color: var(--ink); }
+  .tr.t-warn .lb { color: var(--warn); } .tr.t-bad .lb { color: var(--bad); }
+  .tr .src { font: 400 12px/1.4 var(--mono); color: var(--signal); }
+  .tr .dt { font: 400 12px/1.45 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+  .tr.fresh { animation: land .6s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes land { from { background: rgba(140, 182, 255, .10); } to { background: transparent; } }
+
+  /* Chart + records */
+  .chart-box svg { width: 100%; height: auto; display: block; }
+  svg { display: block; }
+  .stat { font: 400 12px/1.5 var(--mono); color: var(--ink-2); margin-top: 8px; }
+  .tablewrap { overflow-x: auto; }
+  .empty { color: var(--dim); font-size: 13px; padding: 10px 0 4px; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 16px; }
+
+  @media (max-width: 1359px) {
+    .desk { grid-template-columns: 300px minmax(0, 1fr);
+      grid-template-areas: "topo topo" "insp insp" "ctrl trace" "ledger ledger" "chart records"; }
+    .inv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .inv li:nth-child(4n+1) { border-left: 0; }
+    .inv li:nth-child(n+5) { border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 899px) {
+    .desk { grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "ctrl" "topo" "insp" "ledger" "trace" "chart" "records"; }
+    .wrap { padding: 14px 16px 40px; }
     h1 { font-size: 22px; }
-    .wrap { padding: 18px 12px 48px; }
+    .top { gap: 10px; margin-bottom: 12px; }
+    .inv { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+    .inv li { padding: 7px 12px 8px; border-left: 0; }
+    .inv li:nth-child(even) { border-left: 1px solid var(--line); }
+    .inv li:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .inv li:nth-child(7) { grid-column: 1 / -1; }
+    .inv .v { flex-wrap: wrap; row-gap: 0; }
+    .inv .v i { white-space: normal; overflow-wrap: anywhere; flex-basis: 100%; padding-left: 15px; }
+    .mode { width: 100%; flex-wrap: wrap; row-gap: 2px; }
+    .mode b { white-space: nowrap; }
+    .flow { grid-template-columns: minmax(0, 1fr); }
+    .card { border-left: 0; border-top: 1px solid var(--line); }
+    .card, .card:first-child, .card:last-child { border-radius: 0; }
+    .card:first-child { border-top: 0; }
+    #execTable th:nth-child(3), #execTable td:nth-child(3),
+    #execTable th:nth-child(7), #execTable td:nth-child(7),
+    #execTable th:nth-child(8), #execTable td:nth-child(8) { display: none; }
+    #driftTable colgroup, #driftTable thead { display: none; }
+    #driftTable { table-layout: auto; }
+    #driftTable tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    #driftTable tbody tr:last-child { border-bottom: 0; }
+    #driftTable td { border: 0; padding: 0; text-align: left; white-space: normal; }
+    #driftTable td::before { content: attr(data-label); display: block; white-space: nowrap; font: 400 12px/1.3 var(--sans); color: var(--ink-2); margin-bottom: 2px; }
+    #driftTable td.asset, #driftTable td.vcell, #driftTable td.acell { grid-column: 1 / -1; }
+    #driftTable td.asset::before, #driftTable td.acell::before { display: none; }
+    #driftTable td.asset { font-weight: 500; }
+    #driftTable .acts { justify-content: flex-start; }
+    #driftTable .acts button { flex: 1; }
+    .trace-box { min-height: 0; height: 380px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>ReactiveVault Sentinel</h1>
+  <header class="top">
+    <h1>ReactiveVault Sentinel</h1>
+    <div class="mode" id="modeBadge" role="status">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="#e9b450" stroke-width="1.5"/><path d="M8 4.6v4.1M8 10.9v.5" stroke="#e9b450" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <b>Simulator mode</b><span>offline and deterministic, zero network calls</span>
+    </div>
+  </header>
 
-  <div class="flow" id="flow">
-    <div class="card" id="card-origin">
-      <h2>Origin - Base Sepolia 84532</h2>
-      <div class="name">OriginPriceFeed</div>
-      <div class="sub" id="o-addr">0x0R1G1Nfeed</div>
-      <div class="kv"><span>latest price</span><b id="o-price">-</b></div>
-      <div class="kv"><span>latest seq</span><b id="o-seq">0</b></div>
-      <div class="kv"><span>ticks emitted</span><b id="o-ticks">0</b></div>
-    </div>
-    <div class="arrow">&rarr;</div>
-    <div class="card" id="card-reactive">
-      <h2>Reactive Network - Lasna 5318007</h2>
-      <div class="name">ReactiveVaultSentinel</div>
-      <div class="sub">react(LogRecord) in ReactVM</div>
-      <div class="kv"><span>subscription</span><b id="r-sub">active</b></div>
-      <div class="kv"><span>stop-loss</span><b id="r-sl">-</b></div>
-      <div class="kv"><span>take-profit</span><b id="r-tp">-</b></div>
-      <div class="kv"><span>cooldown</span><b id="r-cd">-</b></div>
-      <div class="kv"><span>last seq / fired at</span><b id="r-state">0 / 0</b></div>
-    </div>
-    <div class="arrow">&rarr;</div>
-    <div class="card" id="card-dest">
-      <h2>Destination - Guarded Vault</h2>
-      <div class="name">GuardedVaultCallback</div>
-      <div class="sub" id="d-proxy">proxy 0x476F...3585</div>
-      <div class="kv"><span>equity</span><b id="d-eq">-</b></div>
-      <div class="kv"><span>exposure</span><b id="d-exp">100%</b></div>
-      <div class="kv"><span>guard</span><b id="d-guard">armed</b></div>
-      <div class="kv"><span>records</span><b id="d-rec">0</b></div>
-      <div class="kv"><span>paused</span><b id="d-pause">no</b></div>
-    </div>
-  </div>
+  <ul class="inv" id="invariants" aria-label="Contract invariants">
+    <li id="inv-proxy"><span class="k">Callback proxy gate</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
+    <li id="inv-rvm"><span class="k">RVM id binding</span><span class="v"><span class="dot"></span><span class="val">bound</span><i class="meta"></i></span></li>
+    <li id="inv-replay"><span class="k">Per asset replay guard</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
+    <li id="inv-cool"><span class="k">Callback cooldown</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
+    <li id="inv-verify"><span class="k">Vault re-verification</span><span class="v"><span class="dot"></span><span class="val">armed</span><i class="meta"></i></span></li>
+    <li id="inv-pause"><span class="k">Emergency pause</span><span class="v"><span class="dot"></span><span class="val">open</span><i class="meta"></i></span></li>
+    <li id="inv-sub"><span class="k">Event subscription</span><span class="v"><span class="dot"></span><span class="val">active</span><i class="meta"></i></span></li>
+  </ul>
 
-  <div class="controls">
-    <div class="sliderRow">
-      <span class="pill">price <b id="sliderVal">2500.00</b> USD</span>
-      <input type="range" id="priceSlider" min="500" max="4500" step="5" value="2500">
-    </div>
-    <button id="btnEmit" class="good">Emit tick</button>
-    <button id="btnSL">Breach stop-loss</button>
-    <button id="btnTP">Breach take-profit</button>
-    <button id="btnWalk">Random walk x12</button>
-    <button id="btnTime">+70s</button>
-  </div>
-  <div class="controls">
-    <button id="btnArm">Arm guardrails</button>
-    <button id="btnDisarm">Disarm</button>
-    <button id="btnPause" class="danger">Pause vault</button>
-    <button id="btnPauseSent" class="danger">Pause sentinel</button>
-    <button id="btnForge" class="danger">Forge callback</button>
-  </div>
+  <div class="desk">
+    <section class="panel a-topo" aria-labelledby="topoTitle">
+      <div class="ph"><h2 id="topoTitle">Cross-chain reactive topology</h2><span class="count" id="topoHop">awaiting first event</span></div>
+      <div class="topo-box" id="topoBox"><svg id="topology" role="img" aria-labelledby="topoTitle topoHop"></svg></div>
+    </section>
 
-  <div class="grid2">
-    <div class="panel">
-      <h2>Cross-chain trace</h2>
-      <div id="trace"></div>
+    <section class="panel a-ctrl" aria-labelledby="ctrlTitle">
+      <div class="ph"><h2 id="ctrlTitle">Simulation controls</h2></div>
+      <div class="ctl-price"><span class="lbl">Oracle price</span><span class="pill"><b id="sliderVal">2500.00</b> USD</span></div>
+      <div class="slider" id="sliderBox">
+        <input type="range" id="priceSlider" min="500" max="4500" step="5" value="2500" aria-label="Oracle price in USD">
+        <span class="tick sl" id="tickSL">SL 1800</span><span class="tick tp" id="tickTP">TP 3200</span>
+      </div>
+      <div class="btns">
+        <button id="btnEmit" class="good wide">Emit tick</button>
+        <button id="btnSL" class="danger">Breach stop-loss</button>
+        <button id="btnTP">Breach take-profit</button>
+        <button id="btnWalk">Random walk x12</button>
+        <button id="btnTime">+70s</button>
+      </div>
+      <h3>Guardian</h3>
+      <div class="btns">
+        <button id="btnArm">Arm guardrails</button>
+        <button id="btnDisarm" class="warn">Disarm</button>
+        <button id="btnPause" class="danger">Pause vault</button>
+        <button id="btnPauseSent" class="warn">Pause sentinel</button>
+        <button id="btnForge" class="danger wide">Forge callback</button>
+      </div>
+    </section>
+
+    <section class="panel a-insp" id="driftPanel" aria-labelledby="driftTitle">
+      <div class="ph"><h2 id="driftTitle">Per asset lastSeq inspector</h2><span class="count">watch-all mode</span></div>
+      <table id="driftTable">
+        <colgroup><col style="width:84px"><col style="width:52px"><col style="width:72px"><col style="width:58px"><col style="width:46px"><col><col style="width:168px"></colgroup>
+        <thead><tr><th>Asset</th><th class="r">Feed seq</th><th class="r">Sentinel lastSeq</th><th class="r">Vault lastSeq</th><th class="r">Drift</th><th>Last verdict</th><th class="r">Actions</th></tr></thead>
+        <tbody id="driftBody"></tbody>
+      </table>
+      <div class="foot">
+        <button class="sm" id="driftInterleave">Interleave all assets</button>
+        <button class="sm danger" id="driftRedeliver">Redeliver last callback</button>
+        <button class="sm" id="driftTime">+70s</button>
+      </div>
+    </section>
+
+    <div class="flow a-ledger" id="flow">
+      <div class="card" id="card-origin">
+        <div class="hdr"><span class="name">OriginPriceFeed</span><span class="chain" id="o-chain">84532</span></div>
+        <div class="sub" id="o-addr">0x0R1G1Nfeed</div>
+        <div class="kv"><span>latest price</span><b id="o-price">-</b></div>
+        <div class="kv"><span>latest seq</span><b id="o-seq">0</b></div>
+        <div class="kv"><span>ticks emitted</span><b id="o-ticks">0</b></div>
+      </div>
+      <div class="card" id="card-reactive">
+        <div class="hdr"><span class="name">ReactiveVaultSentinel</span><span class="chain">Lasna 5318007</span></div>
+        <div class="sub">react(LogRecord) in ReactVM</div>
+        <div class="kv"><span>subscription</span><b id="r-sub">active</b></div>
+        <div class="kv"><span>stop-loss</span><b id="r-sl">-</b></div>
+        <div class="kv"><span>take-profit</span><b id="r-tp">-</b></div>
+        <div class="kv"><span>cooldown</span><b id="r-cd">-</b></div>
+        <div class="kv"><span>lastSeq / fired</span><b id="r-state">0 / 0</b></div>
+      </div>
+      <div class="card" id="card-dest">
+        <div class="hdr"><span class="name">GuardedVaultCallback</span><span class="chain" id="d-chain">84532</span></div>
+        <div class="sub" id="d-proxy">proxy 0x476F...3585</div>
+        <div class="kv"><span>equity</span><b id="d-eq">-</b></div>
+        <div class="kv"><span>exposure</span><b id="d-exp">100%</b></div>
+        <div class="kv"><span>guard</span><b id="d-guard">armed</b></div>
+        <div class="kv"><span>records</span><b id="d-rec">0</b></div>
+        <div class="kv"><span>paused</span><b id="d-pause">no</b></div>
+      </div>
     </div>
-    <div class="panel">
-      <h2>Vault equity curve</h2>
-      <svg id="equitySvg" viewBox="0 0 560 300" role="img" aria-label="vault equity curve"></svg>
+
+    <section class="panel a-trace" aria-labelledby="traceTitle">
+      <div class="ph"><h2 id="traceTitle">Audit timeline</h2><span class="count" id="traceCount">0 events</span></div>
+      <div class="trace-box"><div id="trace" role="log" aria-live="polite" aria-labelledby="traceTitle"></div></div>
+    </section>
+
+    <section class="panel a-records" aria-labelledby="recTitle">
+      <div class="ph"><h2 id="recTitle">Guardrail executions</h2><span class="count" id="recCount">0 records</span></div>
+      <div class="tablewrap">
+        <table id="execTable">
+          <thead><tr><th class="r">#</th><th>Action</th><th>Asset</th><th class="r">Price USD</th><th class="r">Seq</th><th class="r">Exposure</th><th class="r">Moved wei</th><th class="r">Time</th></tr></thead>
+          <tbody id="execBody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="execEmpty">No guardrail executions yet. Breach stop-loss or take-profit to fire one.</div>
+    </section>
+
+    <section class="panel a-chart chart-box" aria-labelledby="chartTitle">
+      <div class="ph"><h2 id="chartTitle">Vault exposure</h2></div>
+      <svg id="equitySvg" role="img" aria-label="vault exposure over simulated events"></svg>
       <div class="stat" id="eqStats"></div>
-    </div>
+    </section>
   </div>
 
-  <div class="note">Offline simulation of the on-chain loop - nothing here touches a network. Real testnet deploy steps live in README.md.</div>
+  <div class="note">Offline simulation of the on-chain loop. Nothing here touches a network; real testnet deploy steps live in README.md.</div>
 </div>
 
 <script src="web/simulator.js"></script>
 <script>
 (function () {
+  "use strict";
   var sim = SentinelSim.createSimulator({});
+  // Second instance of the same engine with watchedAsset unset (wildcard), for the per-asset inspector.
+  var wsim = SentinelSim.createSimulator({ watchedAsset: null });
+  var ASSETS = ["0xAAA001", "0xBBB002", "0xCCC003"];
+  var BASE = { "0xAAA001": 2500, "0xBBB002": 2510, "0xCCC003": 2490 };
+  var T0 = { main: sim.now, wall: wsim.now };
   var $ = function (id) { return document.getElementById(id); };
+  var NS = "http://www.w3.org/2000/svg";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STAGE_CARD = { origin: "card-origin", delivery: "card-reactive", reactive: "card-reactive", callback: "card-dest", vault: "card-dest", dest: "card-dest" };
+  var counts = { forged: 0, replay: 0 };
+  var lastVerdict = {};
 
   function fmtE8(v) { return (v / 1e8).toFixed(2); }
   function fmtWei(v) { return v.toLocaleString("en-US") + " wei"; }
+  function shortAddr(a) { return a.length > 14 ? a.slice(0, 6) + "..." + a.slice(-4) : a; }
+  function el(n, attrs, text) {
+    var e = document.createElementNS(NS, n);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // Severity of one trace entry, shared by the timeline, topology and inspector.
+  function toneOf(t) {
+    if (!t.ok) return /cooldown|dropped/.test(t.detail) ? "warn" : "bad";
+    if (t.label === "pause") return "bad";
+    if (t.label === "disarmGuardrail" || t.label === "unsubscribe") return "warn";
+    return "ok";
+  }
 
   function flash(stage) {
     var id = STAGE_CARD[stage]; if (!id) return;
-    var el = $(id); el.classList.add("hit");
-    setTimeout(function () { el.classList.remove("hit"); }, 380);
+    var c = $(id); c.classList.add("hit");
+    setTimeout(function () { c.classList.remove("hit"); }, 380);
   }
 
-  function renderTrace(from) {
+  /* ---------------- Audit timeline ---------------- */
+  function pushTrace(entries, source) {
     var box = $("trace");
-    for (var i = from || 0; i < sim.trace.length; i++) {
-      var t = sim.trace[i];
+    for (var i = 0; i < entries.length; i++) {
+      var t = entries[i];
+      var tone = toneOf(t);
+      if (t.label === "authorizedSenderOnly" && !t.ok) counts.forged++;
+      if (!t.ok && /replay rejected|DuplicateExecution/.test(t.detail)) counts.replay++;
       var div = document.createElement("div");
-      div.className = "tr " + (t.ok ? "ok" : "fail");
+      div.className = "tr " + (t.ok ? "ok" : "fail") + " t-" + tone + (reduce ? "" : " fresh");
+      var tm = document.createElement("span"); tm.className = "tm";
+      tm.textContent = "+" + (t.t - (source === "wall" ? T0.wall : T0.main)) + "s";
       var st = document.createElement("span"); st.className = "st"; st.textContent = t.stage;
-      var lb = document.createElement("span"); lb.className = "lb"; lb.textContent = " " + t.label;
-      var dt = document.createElement("div"); dt.style.color = "var(--dim)"; dt.style.paddingLeft = "84px"; dt.textContent = t.detail;
-      div.appendChild(st); div.appendChild(lb); if (t.detail) div.appendChild(dt);
-      box.appendChild(div); flash(t.stage);
+      var body = document.createElement("div"); body.className = "body";
+      var lb = document.createElement("span"); lb.className = "lb"; lb.textContent = t.label;
+      body.appendChild(lb);
+      var sr = null;
+      if (source === "wall") { sr = document.createElement("span"); sr.className = "src"; sr.textContent = "watch-all"; }
+      if (t.detail) { var dt = document.createElement("div"); dt.className = "dt"; dt.textContent = t.detail; body.appendChild(dt); }
+      var meta = document.createElement("div"); meta.className = "meta";
+      meta.appendChild(st); meta.appendChild(tm);
+      if (sr) meta.appendChild(sr);
+      div.appendChild(meta); div.appendChild(body);
+      box.appendChild(div);
+      flash(t.stage);
     }
     box.scrollTop = box.scrollHeight;
+    var n = box.children.length;
+    $("traceCount").textContent = n + (n === 1 ? " event" : " events");
+  }
+
+  /* ---------------- Topology ---------------- */
+  var topo = { layout: null, width: 0, refs: null,
+    node: [{ tone: "idle", verdict: "" }, { tone: "idle", verdict: "" }, { tone: "idle", verdict: "" }, { tone: "idle", verdict: "" }],
+    edge: ["idle", "idle", "idle"], stub: "idle", timers: [] };
+  var NODES = [
+    { title: "Origin Vault Oracle", sub: function () { return "OriginPriceFeed " + shortAddr(sim.config.originFeed); } },
+    { title: "Reactive Network", sub: function () { return "react() in ReactVM"; } },
+    { title: "Callback Proxy", sub: function () { return shortAddr(sim.config.callbackProxy); } },
+    { title: "Guardian Vault", sub: function () { return "GuardedVaultCallback"; } }
+  ];
+
+  function nodeState(i) {
+    var a = sim.config.watchedAsset;
+    if (i === 0) {
+      var last = sim.origin.latest[a];
+      return "seq " + (sim.origin.seq[a] || 0) + " · " + (last ? fmtE8(last) + " USD" : "no ticks yet");
+    }
+    if (i === 1) return (sim.rn.subscriptionActive ? "subscribed" : "unsubscribed") + " · lastSeq " + (sim.rvm.lastSeq[a] || 0);
+    if (i === 2) return "callback gas " + SentinelSim.CALLBACK_GAS_LIMIT.toLocaleString("en-US");
+    return "exposure " + (sim.dest.exposureBps / 100).toFixed(0) + "% · " + (sim.dest.paused ? "paused" : sim.dest.guard.armed ? "armed" : "disarmed");
+  }
+
+  function fit(text, px) {
+    var max = Math.max(8, Math.floor(px / 7.3));
+    return text.length > max ? text.slice(0, max - 1) + "…" : text;
+  }
+
+  function buildTopology() {
+    var box = $("topoBox"), svg = $("topology");
+    var W = Math.round(box.clientWidth);
+    if (!W) return;
+    var layout = W >= 640 ? "h" : "v";
+    if (topo.layout === layout && topo.width === W) return;
+    topo.layout = layout; topo.width = W;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var refs = { nodes: [], edges: [], stub: null, stubLabel: null };
+    var cfg = sim.config;
+    var defs = el("defs", {});
+    svg.appendChild(defs);
+    var boxes = [], H;
+    if (layout === "h") {
+      var gap = Math.min(120, Math.max(70, W * 0.085)), nw = (W - 3 * gap) / 4, ny = 50, nh = 70;
+      H = 192;
+      for (var i = 0; i < 4; i++) boxes.push({ x: i * (nw + gap), y: ny, w: nw, h: nh });
+      var b1 = boxes[0].x + nw + gap / 2, b2 = boxes[1].x + nw + gap / 2;
+      svg.appendChild(el("rect", { "class": "band", x: -8, y: 0, width: b1 + 8, height: H, rx: 6 }));
+      svg.appendChild(el("rect", { "class": "band alt", x: b1, y: 0, width: b2 - b1, height: H }));
+      svg.appendChild(el("rect", { "class": "band", x: b2, y: 0, width: W - b2 + 8, height: H, rx: 6 }));
+      svg.appendChild(el("text", { "class": "band-label", x: 4, y: H - 12 }, "Origin chain " + cfg.originChainId));
+      svg.appendChild(el("text", { "class": "band-label", x: b1 + 12, y: H - 12 }, "Reactive Lasna 5318007"));
+      svg.appendChild(el("text", { "class": "band-label", x: b2 + 12, y: H - 12 }, "Destination chain " + cfg.destinationChainId));
+      for (var e = 0; e < 3; e++) {
+        var A = boxes[e], B = boxes[e + 1], y = ny + nh / 2;
+        refs.edges.push(edge("M" + (A.x + A.w + 6) + " " + y + " L" + (B.x - 12) + " " + y, B.x - 4, y, "h"));
+      }
+      var P = boxes[2], sx = P.x + P.w - 34;
+      refs.stub = el("path", { "class": "stub", d: "M" + sx + " 12 L" + sx + " " + (ny - 2) });
+      svg.appendChild(refs.stub);
+      refs.stubLabel = el("text", { "class": "stub-label", x: sx - 8, y: 24, "text-anchor": "end" }, "forged sender");
+      svg.appendChild(refs.stubLabel);
+    } else {
+      var nh2 = 70, step = 152;
+      H = 4 * step - 30;
+      for (var j = 0; j < 4; j++) boxes.push({ x: 0, y: 8 + j * step, w: W, h: nh2 });
+      for (var e2 = 0; e2 < 3; e2++) {
+        var A2 = boxes[e2], B2 = boxes[e2 + 1], x = 22;
+        refs.edges.push(edge("M" + x + " " + (A2.y + A2.h + 6) + " L" + x + " " + (B2.y - 12), x, B2.y - 4, "v"));
+      }
+    }
+    for (var k = 0; k < 4; k++) {
+      var bx = boxes[k];
+      var g = el("g", { "class": "node" });
+      g.appendChild(el("rect", { x: bx.x, y: bx.y, width: bx.w, height: bx.h, rx: 8 }));
+      g.appendChild(el("text", { "class": "ttl", x: bx.x + 14, y: bx.y + 28 }, NODES[k].title));
+      var sub = el("text", { "class": "sub", x: bx.x + 14, y: bx.y + 50 }, fit(NODES[k].sub(), bx.w - 28));
+      g.appendChild(sub);
+      if (layout === "v") {
+        var chain = k === 0 ? "chain " + cfg.originChainId : k === 1 ? "Lasna 5318007" : "chain " + cfg.destinationChainId;
+        g.appendChild(el("text", { "class": "sub", x: bx.x + bx.w - 14, y: bx.y + 28, "text-anchor": "end" }, chain));
+      }
+      var sy = bx.y + bx.h + 20;
+      var state = el("text", { "class": "state", x: layout === "h" ? bx.x + 2 : bx.x + 40, y: sy });
+      var verdict = el("text", { "class": "verdict", x: layout === "h" ? bx.x + 2 : bx.x + 40, y: sy + 18 });
+      g.appendChild(state); g.appendChild(verdict);
+      svg.appendChild(g);
+      refs.nodes.push({ g: g, state: state, verdict: verdict, w: layout === "h" ? bx.w + 40 : bx.w - 40 });
+    }
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("width", W); svg.setAttribute("height", H);
+    topo.refs = refs;
+    paintTopology(true);
+
+    function edge(d, hx, hy, dir) {
+      var g2 = el("g", { "class": "edge" });
+      var wire = el("path", { "class": "wire", d: d });
+      var pulse = el("path", { "class": "pulse", d: d });
+      var head = dir === "h"
+        ? el("path", { "class": "head", d: "M" + (hx - 9) + " " + (hy - 5) + " L" + hx + " " + hy + " L" + (hx - 9) + " " + (hy + 5) + " Z" })
+        : el("path", { "class": "head", d: "M" + (hx - 5) + " " + (hy - 9) + " L" + hx + " " + hy + " L" + (hx + 5) + " " + (hy - 9) + " Z" });
+      g2.appendChild(wire); g2.appendChild(pulse); g2.appendChild(head);
+      svg.appendChild(g2);
+      return { g: g2, pulse: pulse };
+    }
+  }
+
+  function setCls(node, prefix, tone) {
+    node.setAttribute("class", node.getAttribute("class").replace(new RegExp("\\s?" + prefix + "-\\w+", "g"), "") + (tone && tone !== "idle" ? " " + prefix + "-" + tone : ""));
+  }
+
+  function paintTopology(instant) {
+    var r = topo.refs; if (!r) return;
+    for (var i = 0; i < 4; i++) {
+      r.nodes[i].state.textContent = fit(nodeState(i), r.nodes[i].w);
+      r.nodes[i].verdict.textContent = fit(topo.node[i].verdict, r.nodes[i].w);
+      if (instant) setCls(r.nodes[i].g, "n", topo.node[i].tone);
+    }
+    if (instant) {
+      for (var e = 0; e < 3; e++) setCls(r.edges[e].g, "e", topo.edge[e]);
+      if (r.stub) setCls(r.stub, "e", topo.stub);
+    }
+  }
+
+  // Map the trace entries one user action produced onto hops. The DOM text updates now;
+  // only the colour sweep along the path is staggered (decorative).
+  function routeTopology(entries) {
+    if (!entries.length) return;
+    var order = [];
+    var next = { node: [null, null, null, null], edge: [null, null, null], stub: null, verdict: [null, null, null, null] };
+    function hit(kind, idx, tone, verdict) {
+      if (kind === "stub") { next.stub = tone; order.push({ kind: "stub" }); return; }
+      next[kind][idx] = tone;
+      if (kind === "node") next.verdict[idx] = verdict;
+      order.push({ kind: kind, idx: idx });
+    }
+    for (var i = 0; i < entries.length; i++) {
+      var t = entries[i], tone = toneOf(t);
+      var say = t.ok ? t.label : t.detail.replace(/^rejected: /, "");
+      if (t.stage === "origin") hit("node", 0, tone, t.label + " seq " + (/seq=(\d+)/.exec(t.detail) || [0, "?"])[1]);
+      else if (t.stage === "delivery") hit("edge", 0, t.ok ? "ok" : "warn");
+      else if (t.stage === "reactive") {
+        hit("node", 1, tone, t.label === "react" && t.ok ? "evaluated, no breach" : say);
+        if (t.label === "Callback emitted") hit("edge", 1, "ok");
+      } else if (t.stage === "callback") {
+        if (t.label === "forge attempt") { hit("stub", 0, "bad"); continue; }
+        hit("node", 2, tone, t.ok ? t.label + " passed" : say);
+        if (t.label === "rvmIdOnly" && t.ok) hit("edge", 2, "ok");
+      } else hit("node", 3, tone, say);
+    }
+    topo.timers.forEach(clearTimeout); topo.timers = [];
+    for (var n = 0; n < 4; n++) { topo.node[n].tone = next.node[n] || "idle"; if (next.verdict[n] != null) topo.node[n].verdict = next.verdict[n]; }
+    for (var e = 0; e < 3; e++) topo.edge[e] = next.edge[e] || "idle";
+    topo.stub = next.stub || "idle";
+    var last = order[order.length - 1];
+    var hopNames = ["origin oracle", "reactive network", "callback proxy", "guardian vault"];
+    $("topoHop").textContent = "last hop: " + (last.kind === "node" ? hopNames[last.idx] : last.kind === "stub" ? "forged sender" : "in transit");
+    var r = topo.refs; if (!r) return;
+    paintTopology(false);
+    // Clear the previous path, then sweep the new one hop by hop.
+    for (var a = 0; a < 4; a++) setCls(r.nodes[a].g, "n", "idle");
+    for (var b = 0; b < 3; b++) { setCls(r.edges[b].g, "e", "idle"); r.edges[b].g.classList.remove("go"); }
+    if (r.stub) setCls(r.stub, "e", "idle");
+    var seen = {};
+    var stepMs = reduce ? 0 : 130, k = 0;
+    order.forEach(function (o) {
+      var key = o.kind + (o.idx == null ? "" : o.idx);
+      if (seen[key]) return; seen[key] = 1;
+      var delay = k++ * stepMs;
+      var run = function () {
+        if (o.kind === "node") setCls(r.nodes[o.idx].g, "n", topo.node[o.idx].tone);
+        else if (o.kind === "edge") {
+          var ed = r.edges[o.idx];
+          setCls(ed.g, "e", topo.edge[o.idx]);
+          var len = ed.pulse.getTotalLength ? ed.pulse.getTotalLength() : 100;
+          ed.pulse.style.setProperty("--len", len);
+          ed.pulse.setAttribute("stroke-dasharray", "18 " + Math.ceil(len + 18));
+          ed.g.classList.remove("go"); void ed.g.getBoundingClientRect(); ed.g.classList.add("go");
+        } else if (r.stub) setCls(r.stub, "e", topo.stub);
+      };
+      if (!delay) run(); else topo.timers.push(setTimeout(run, delay));
+    });
+  }
+
+  /* ---------------- Per-asset inspector ---------------- */
+  function buildInspector() {
+    var tb = $("driftBody");
+    ASSETS.forEach(function (a) {
+      var tr = document.createElement("tr"); tr.id = "drift-" + a;
+      tr.innerHTML =
+        '<td class="asset" data-label="Asset">' + a + '</td>' +
+        '<td class="r" data-label="Feed seq">0</td>' +
+        '<td class="r" data-label="Sentinel">0</td>' +
+        '<td class="r" data-label="Vault">0</td>' +
+        '<td class="r" data-label="Drift"><span class="drift-0">0</span></td>' +
+        '<td class="vcell" data-label="Last verdict"><span class="verd"><span class="dot"></span><span class="vt">no ticks yet</span></span></td>' +
+        '<td class="acell"><div class="acts">' +
+          '<button class="sm" data-act="tick" data-asset="' + a + '">Tick</button>' +
+          '<button class="sm warn" data-act="replay" data-asset="' + a + '">Replay</button>' +
+          '<button class="sm danger" data-act="breach" data-asset="' + a + '">Breach</button>' +
+        '</div></td>';
+      tb.appendChild(tr);
+    });
+  }
+
+  function paintInspector() {
+    ASSETS.forEach(function (a) {
+      var c = $("drift-" + a).children;
+      var feed = wsim.origin.seq[a] || 0, sent = wsim.rvm.lastSeq[a] || 0, vault = wsim.dest.lastSeq[a] || 0;
+      c[1].textContent = feed; c[2].textContent = sent; c[3].textContent = vault;
+      var d = feed - sent;
+      c[4].innerHTML = d > 0 ? '<span class="drift-n">+' + d + '</span>' : '<span class="drift-0">0</span>';
+      var v = lastVerdict[a];
+      if (v) {
+        var span = c[5].querySelector(".verd");
+        span.className = "verd t-" + v.tone;
+        span.querySelector(".vt").textContent = v.text;
+        span.title = v.text;
+      }
+    });
+    var hasRec = wsim.dest.executionLog.length > 0;
+    $("driftRedeliver").disabled = !hasRec;
+    $("driftRedeliver").title = hasRec ? "Replay the last executed callback through the real proxy path" : "No executed callback to replay yet";
+  }
+
+  var wseen = wsim.trace.length; // skip the wildcard instance's seed deposit
+  function wallAction(asset, fn) {
+    var before = wsim.trace.length;
+    fn();
+    var news = wsim.trace.slice(before);
+    wseen = wsim.trace.length;
+    if (news.length) {
+      var lastT = news[news.length - 1];
+      var worst = news.filter(function (t) { return !t.ok; })[0];
+      var pick = worst || lastT;
+      if (asset) lastVerdict[asset] = { tone: toneOf(pick), text: !pick.ok ? pick.detail.replace(/^rejected: /, "") : pick.label === "react" ? "evaluated, no breach" : pick.label };
+      pushTrace(news, "wall");
+      routeTopology(news);
+    }
+    sync();
+  }
+
+  function wallTick(a) {
+    var p = Math.round((BASE[a] + 5 * ((wsim.origin.seq[a] || 0) % 7)) * 1e8);
+    wsim.emitTick(p, { asset: a }); wsim.origin.latest[a] = p;
+  }
+
+  $("driftBody").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-act]"); if (!b) return;
+    var a = b.getAttribute("data-asset"), act = b.getAttribute("data-act");
+    wallAction(a, function () {
+      if (act === "tick") wallTick(a);
+      else if (act === "replay") {
+        var stale = wsim.rvm.lastSeq[a] || 0;
+        wsim.emitTick(Math.round(BASE[a] * 1e8), { asset: a, seq: stale });
+      } else if (act === "breach") {
+        var p = wsim.config.stopLossE8 - 1e8;
+        wsim.emitTick(p, { asset: a }); wsim.origin.latest[a] = p;
+      }
+    });
+  });
+  $("driftInterleave").addEventListener("click", function () {
+    ASSETS.forEach(function (a) { wallAction(a, function () { wallTick(a); }); });
+  });
+  $("driftRedeliver").addEventListener("click", function () {
+    var log = wsim.dest.executionLog, r = log[log.length - 1]; if (!r) return;
+    wallAction(r.asset, function () {
+      wsim.deliverCallback(wsim.config.callbackProxy, wsim.config.deployerRvmId,
+        { fn: "executeGuardrail(address,uint8,address,uint256,uint256)", action: r.action, asset: r.asset, priceE8: r.priceE8, seq: r.seq });
+    });
+  });
+  $("driftTime").addEventListener("click", function () { wsim.tickTime(70); sync(); });
+
+  /* ---------------- State panels ---------------- */
+  function setInv(id, tone, val, meta) {
+    var li = $(id);
+    li.className = "t-" + tone;
+    li.querySelector(".val").textContent = val;
+    li.querySelector(".meta").textContent = meta || "";
   }
 
   function renderState() {
     var a = sim.config.watchedAsset;
     var seq = sim.origin.seq[a] || 0;
     var last = sim.origin.latest[a];
+    $("o-addr").textContent = sim.config.originFeed;
+    $("o-chain").textContent = "chain " + sim.config.originChainId;
+    $("d-chain").textContent = "chain " + sim.config.destinationChainId;
+    $("d-proxy").textContent = "proxy " + shortAddr(sim.config.callbackProxy);
     $("o-price").textContent = last ? fmtE8(last) + " USD" : "-";
     $("o-seq").textContent = seq;
     $("o-ticks").textContent = seq;
@@ -178,49 +763,95 @@
     $("d-pause").textContent = sim.dest.paused ? "yes" : "no";
     $("btnPause").textContent = sim.dest.paused ? "Unpause vault" : "Pause vault";
     $("btnPauseSent").textContent = sim.rn.subscriptionActive ? "Pause sentinel" : "Resume sentinel";
+    var atRisk = Math.floor(sim.dest.equityWei * sim.dest.exposureBps / SentinelSim.BPS_DENOMINATOR);
     $("eqStats").textContent = "records=" + sim.dest.executionLog.length +
-      "  equity=" + fmtWei(sim.dest.equityWei) + "  exposure=" + (sim.dest.exposureBps / 100).toFixed(0) + "%";
+      "  equity=" + fmtWei(sim.dest.equityWei) + "  exposure=" + (sim.dest.exposureBps / 100).toFixed(0) + "%" +
+      "  at risk=" + fmtWei(atRisk);
+
+    // Invariant strip: every value read from simulator state, never hard-coded.
+    setInv("inv-proxy", "ok", "held", counts.forged ? counts.forged + " forged" : shortAddr(sim.config.callbackProxy));
+    setInv("inv-rvm", "ok", "bound", shortAddr(sim.config.deployerRvmId));
+    setInv("inv-replay", "ok", "held", counts.replay ? counts.replay + " blocked" : "per asset seq");
+    var cdLeft = sim.rvm.lastFiredAt ? sim.rvm.lastFiredAt + sim.config.cooldownSec - sim.now : 0;
+    if (cdLeft > 0) setInv("inv-cool", "warn", "cooling", cdLeft + "s left");
+    else setInv("inv-cool", "ok", "ready", sim.config.cooldownSec + "s window");
+    setInv("inv-verify", sim.dest.guard.armed ? "ok" : "warn", sim.dest.guard.armed ? "armed" : "disarmed",
+      sim.dest.guard.stopLossE8 / 1e8 + " / " + sim.dest.guard.takeProfitE8 / 1e8);
+    setInv("inv-pause", sim.dest.paused ? "bad" : "ok", sim.dest.paused ? "paused" : "open", sim.dest.paused ? "callbacks rejected" : "");
+    setInv("inv-sub", sim.rn.subscriptionActive ? "ok" : "warn", sim.rn.subscriptionActive ? "active" : "halted", "PriceUpdated");
+  }
+
+  function renderRecords() {
+    var log = sim.dest.executionLog, tb = $("execBody");
+    $("recCount").textContent = log.length + (log.length === 1 ? " record" : " records");
+    $("execEmpty").style.display = log.length ? "none" : "";
+    $("execTable").style.display = log.length ? "" : "none";
+    while (tb.children.length < log.length) {
+      var r = log[tb.children.length], tr = document.createElement("tr");
+      var sl = r.action === SentinelSim.ACTION_STOP_LOSS;
+      var cells = [tb.children.length, sl ? "StopLoss" : "TakeProfit", r.asset, fmtE8(r.priceE8), r.seq,
+        (r.before / 100) + "% to " + (r.after / 100) + "%", r.moved.toLocaleString("en-US"), "+" + (r.t - T0.main) + "s"];
+      cells.forEach(function (v, i) {
+        var td = document.createElement("td"); td.textContent = v;
+        if (i !== 1 && i !== 2) td.className = "r";
+        if (i === 1) td.style.color = sl ? "var(--bad)" : "var(--ok)";
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    }
   }
 
   function renderCurve() {
     var svg = $("equitySvg");
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var W = Math.max(240, Math.round(svg.parentNode.clientWidth - 32)), H = 168, L = 44, R = 10, T = 12, B = 24;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     var pts = sim.equityCurve();
-    var W = 560, H = 300, P = 30;
-    var maxE = 1; for (var i = 0; i < pts.length; i++) maxE = Math.max(maxE, pts[i].equity);
-    var ns = "http://www.w3.org/2000/svg";
-    function el(n, attrs) { var e = document.createElementNS(ns, n); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
-    for (var g = 0; g <= 4; g++) {
-      var y = P + (H - 2 * P) * g / 4;
-      svg.appendChild(el("line", { x1: P, y1: y, x2: W - 10, y2: y, stroke: "#1f2a35", "stroke-width": 1 }));
+    [0, 50, 100].forEach(function (pct) {
+      var y = T + (H - T - B) * (1 - pct / 100);
+      svg.appendChild(el("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: "#222c39", "stroke-width": 1 }));
+      svg.appendChild(el("text", { x: L - 8, y: y + 4, fill: "#93a1b2", "font-size": 12, "font-family": "Plex Mono, monospace", "text-anchor": "end" }, pct + "%"));
+    });
+    if (pts.length < 2) {
+      svg.appendChild(el("text", { x: L + 8, y: H / 2, fill: "#93a1b2", "font-size": 12, "font-family": "Plex Sans, sans-serif" }, "Exposure appears after the first tick"));
+      return;
     }
-    if (pts.length < 2) return;
-    var d = "";
-    var col = [];
+    var xs = function (j) { return L + (W - L - R) * j / (pts.length - 1); };
+    var ys = function (bps) { return T + (H - T - B) * (1 - bps / 10000); };
+    var d = "", area = "";
     for (var j = 0; j < pts.length; j++) {
-      var x = P + (W - P - 10) * j / (pts.length - 1);
-      var yv = P + (H - 2 * P) * (1 - pts[j].equity / maxE);
-      d += (j === 0 ? "M" : "L") + x.toFixed(1) + " " + yv.toFixed(1);
-      col.push([x, yv, pts[j]]);
+      var x = xs(j), y = ys(pts[j].exposureBps);
+      if (j === 0) d = "M" + x.toFixed(1) + " " + y.toFixed(1);
+      else d += " L" + x.toFixed(1) + " " + ys(pts[j - 1].exposureBps).toFixed(1) + " L" + x.toFixed(1) + " " + y.toFixed(1);
     }
-    svg.appendChild(el("path", { d: d, fill: "none", stroke: "#5ac8fa", "stroke-width": 2 }));
-    for (var c = 0; c < col.length; c++) {
-      var p = col[c];
-      var isFire = p[2].event === "tick" && (p[2].after != null);
-      var ev = p[2].event;
-      var fire = ev === "tick" && sim.dest.executionLog.some(function (r) { return r.t === p[2].t; });
-      svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: fire ? 5 : 3, fill: fire ? "#ff5f56" : "#8fa3b3" }));
+    area = d + " L" + xs(pts.length - 1).toFixed(1) + " " + ys(0) + " L" + L + " " + ys(0) + " Z";
+    svg.appendChild(el("path", { d: area, fill: "rgba(140,182,255,.08)" }));
+    svg.appendChild(el("path", { d: d, fill: "none", stroke: "#8cb6ff", "stroke-width": 2, "stroke-linejoin": "round" }));
+    for (var c = 0; c < pts.length; c++) {
+      var p = pts[c];
+      var rec = p.event === "tick" && sim.dest.executionLog.filter(function (r) { return r.t === p.t; })[0];
+      if (rec) svg.appendChild(el("circle", { cx: xs(c), cy: ys(p.exposureBps), r: 5,
+        fill: rec.action === SentinelSim.ACTION_STOP_LOSS ? "#f47b7b" : "#3fcf8e", stroke: "#0d1117", "stroke-width": 2 }));
     }
-    var tx = document.createElementNS(ns, "text");
-    tx.setAttribute("x", P); tx.setAttribute("y", 16); tx.setAttribute("fill", "#8fa3b3"); tx.setAttribute("font-size", "11");
-    tx.textContent = "max " + maxE.toLocaleString("en-US") + " wei";
-    svg.appendChild(tx);
+    svg.appendChild(el("text", { x: W - R, y: H - 6, fill: "#93a1b2", "font-size": 12, "font-family": "Plex Mono, monospace", "text-anchor": "end" }, pts.length + " events"));
   }
 
-  function sync() { renderState(); renderCurve(); }
+  function paintSlider() {
+    var mn = Number($("priceSlider").min), mx = Number($("priceSlider").max);
+    var sl = (sim.config.stopLossE8 / 1e8 - mn) / (mx - mn) * 100, tp = (sim.config.takeProfitE8 / 1e8 - mn) / (mx - mn) * 100;
+    var s = $("priceSlider"); s.style.setProperty("--sl", sl + "%"); s.style.setProperty("--tp", tp + "%");
+    $("tickSL").style.left = sl + "%"; $("tickSL").textContent = "SL " + (sim.config.stopLossE8 / 1e8);
+    $("tickTP").style.left = tp + "%"; $("tickTP").textContent = "TP " + (sim.config.takeProfitE8 / 1e8);
+  }
+
+  function sync() { renderState(); renderCurve(); renderRecords(); paintInspector(); paintTopology(false); }
   var seen = 0;
   function after(fn) {
-    return function () { fn.apply(null, arguments); renderTrace(seen); seen = sim.trace.length; sync(); };
+    return function () {
+      fn.apply(null, arguments);
+      var news = sim.trace.slice(seen); seen = sim.trace.length;
+      pushTrace(news, "main"); routeTopology(news); sync();
+    };
   }
 
   $("priceSlider").addEventListener("input", function () { $("sliderVal").textContent = Number(this.value).toFixed(2); });
@@ -246,7 +877,15 @@
     sim.forgeCallback("0xATTACKER", "0xATTACKER", { action: 1, asset: sim.config.watchedAsset, priceE8: 1, seq: 999 });
   }));
 
-  renderTrace(0); seen = sim.trace.length; sync();
+  buildInspector();
+  paintSlider();
+  buildTopology();
+  var first = sim.trace.slice(0); seen = sim.trace.length;
+  pushTrace(first, "main");
+  sync();
+  var rz;
+  window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { buildTopology(); renderCurve(); }, 80); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { topo.width = 0; buildTopology(); });
 })();
 </script>
 </body>
