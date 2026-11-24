@@ -20,14 +20,15 @@
 //      narration, and writes demo/reactive-vault-sentinel-demo.mp4
 //      (1920x1080, H.264 yuv420p + AAC, +faststart).
 //   5. Extracts 6 evenly spaced keyframes, prints ffprobe + volumedetect
-//      stats, and writes demo/SCRIPT.md.
+//      stats, and writes demo/SCRIPT.md plus demo/narration.txt and
+//      demo/steps.json as faithful artifacts of the run.
 //
 // Honesty note: the video exercises the deterministic local simulator in
 // index.html + web/simulator.js, which implements the exact Reactive
 // Network react() -> callback-proxy -> guarded-vault architecture of the
 // contracts in src/. It claims no live testnet transactions.
 //
-// All scratch lives in one mkdtemp dir under /tmp/reactive-l82-* and is
+// All scratch lives in one mkdtemp dir under /tmp/reactive-l109-* and is
 // removed on exit (unless --keep-work). Nothing touches ~/Downloads, the
 // port-9333 monitor browser, or any shared Chrome profile.
 
@@ -48,7 +49,7 @@ const arg = (n, d) => {
 const flag = (n) => process.argv.includes("--" + n);
 
 const VOICE = arg("voice", "Samantha");
-const RATE = Number(arg("rate", "182"));
+const RATE = Number(arg("rate", "190"));
 const W = 1920, H = 1080, FPS = 30;
 const LEAD = 0.6, GAP_SENT = 0.32, GAP_SCENE = 0.72, TAIL = 1.0;
 const DEMO_DIR = join(ROOT, "demo");
@@ -56,9 +57,11 @@ const OUT_MP4 = join(DEMO_DIR, "reactive-vault-sentinel-demo.mp4");
 const OUT_SRT = join(DEMO_DIR, "reactive-vault-sentinel-demo.srt");
 const OUT_MD = join(DEMO_DIR, "SCRIPT.md");
 const OUT_PROOF = join(DEMO_DIR, "test-proof.txt");
+const OUT_NARRATION = join(DEMO_DIR, "narration.txt");
+const OUT_STEPS = join(DEMO_DIR, "steps.json");
 const HARNESS = process.env.HARK_HARNESS || ""; // optional external honesty harness
 
-const TMP = mkdtempSync(join("/tmp", "reactive-l82-"));
+const TMP = mkdtempSync(join("/tmp", "reactive-l109-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (m) => console.log(`[record-demo] ${m}`);
 
@@ -72,182 +75,141 @@ process.on("exit", () => {
 /* `steps` run at cue start + `off` seconds during playback.             */
 /* ------------------------------------------------------------------ */
 
-const INJECT_MA = `(() => {
-  if (document.getElementById('maPanel')) return true;
-  window.__msim = SentinelSim.createSimulator({ watchedAsset: null });
-  var w = document.querySelector('.wrap');
-  var old = document.querySelector('.__l82spacer'); if (old) old.remove();
-  var p = document.createElement('div');
-  p.className = 'panel'; p.id = 'maPanel'; p.style.marginTop = '14px';
-  p.innerHTML = '<h2>Multi-asset oracle guard - watch-all mode</h2>' +
-    '<div class="note" style="margin:0 0 8px">Overlay panel driven by the same web/simulator.js engine with watchedAsset unset, so every asset is tracked. Rows update live.</div>' +
-    '<table id="maTab" style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px">' +
-    '<thead><tr style="color:var(--dim);text-align:left">' +
-    '<th style="padding:4px 8px">asset</th><th>origin seq</th><th>sentinel lastSeq</th>' +
-    '<th>vault lastSeq</th><th>last result</th></tr></thead><tbody></tbody></table>' +
-    '<div id="maLog" style="font-family:var(--mono);font-size:12px;margin-top:8px;height:132px;overflow-y:auto"></div>';
-  w.appendChild(p);
-  var sp = document.createElement('div'); sp.className = '__l82spacer'; sp.style.height = '150px'; w.appendChild(sp);
-  var tb = p.querySelector('tbody');
-  ['0xAAA001', '0xBBB002', '0xCCC003'].forEach(function (a) {
-    var tr = document.createElement('tr'); tr.id = 'ma-' + a;
-    tr.innerHTML = '<td style="padding:4px 8px;color:var(--ink)">' + a + '</td>' +
-      '<td>0</td><td>0</td><td>0</td><td>-</td>';
-    tb.appendChild(tr);
-  });
-  window.__maPaint = function (a, news) {
-    var log = document.getElementById('maLog');
-    news.forEach(function (t) {
-      var d = document.createElement('div');
-      d.style.color = t.ok ? 'var(--ok)' : 'var(--bad)';
-      d.textContent = '[' + t.stage + '] ' + t.label + ' - ' + t.detail;
-      log.appendChild(d);
-    });
-    log.scrollTop = log.scrollHeight;
-    var row = document.getElementById('ma-' + a);
-    if (!row) return;
-    var c = row.children, m = window.__msim;
-    c[1].textContent = m.origin.seq[a] || 0;
-    c[2].textContent = m.rvm.lastSeq[a] || 0;
-    c[3].textContent = m.dest.lastSeq[a] || 0;
-    var last = news[news.length - 1];
-    if (last) { c[4].textContent = last.label; c[4].style.color = last.ok ? 'var(--ok)' : 'var(--bad)'; }
-  };
-  window.__maEmit = function (a, priceE8, seq) {
-    var m = window.__msim, before = m.trace.length;
-    var opts = { asset: a }; if (seq != null) opts.seq = seq;
-    m.emitTick(priceE8, opts); m.origin.latest[a] = priceE8;
-    var news = m.trace.slice(before); window.__maPaint(a, news); return news.length;
-  };
-  window.__maDeliver = function (a, action, priceE8, seq) {
-    var m = window.__msim, before = m.trace.length;
-    m.deliverCallback(m.config.callbackProxy, m.config.deployerRvmId,
-      { fn: 'executeGuardrail(address,uint8,address,uint256,uint256)', action: action, asset: a, priceE8: priceE8, seq: seq });
-    var news = m.trace.slice(before); window.__maPaint(a, news); return news.length;
-  };
-  return true;
-})()`;
-
 const CUES = [
-  // --- intro ---
+  // --- intro: title, the honest Simulator mode badge, the 7-check strip ---
   { scene: "intro", say: "ReactiveVault Sentinel is an autonomous cross-chain guardrail for a vault position.",
     steps: [{ off: 0.5, do: "move", sel: "h1", ms: 800 }] },
-  { scene: "intro", say: "A price feed on Base Sepolia, a sentinel on the Reactive Lasna testnet, and a guarded vault on the destination chain.",
+  { scene: "intro", say: "A price feed on Base Sepolia, a sentinel on the Reactive Lasna network, and a guarded vault on the destination chain.",
     steps: [
-      { off: 0.6, do: "move", sel: "#card-origin", ms: 900 },
-      { off: 3.4, do: "move", sel: "#card-reactive", ms: 900 },
-      { off: 6.2, do: "move", sel: "#card-dest", ms: 900 }] },
-  { scene: "intro", say: "No bots, no cron, no keepers. The network itself delivers every price event.",
-    steps: [{ off: 0.4, do: "move", sel: "#flow", ms: 800 }] },
-  // --- architecture ---
-  { scene: "arch", say: "The OriginPriceFeed emits permissioned price ticks, each stamped with a per-asset sequence number.",
+      { off: 0.5, do: "move", sel: "#topology", ms: 900 },
+      { off: 3.6, do: "move", sel: "#card-origin", ms: 700 },
+      { off: 5.6, do: "move", sel: "#card-dest", ms: 700 }] },
+  { scene: "intro", say: "The desk runs offline in simulator mode, and a seven check strip tracks every contract invariant live.",
     steps: [
-      { off: 0.4, do: "move", sel: "#card-origin", ms: 700 },
-      { off: 1.8, do: "move", sel: "#o-seq", ms: 600 }] },
-  { scene: "arch", say: "On Lasna, the sentinel's react function fires a callback only on a real breach.",
+      { off: 0.4, do: "move", sel: "#modeBadge", ms: 800 },
+      { off: 3.4, do: "move", sel: "#invariants", ms: 800 },
+      { off: 4.8, do: "move", sel: "#inv-proxy", ms: 500 }] },
+  // --- topology: the live SVG pipeline and its color language ---
+  { scene: "topo", say: "The topology traces the real pipeline, from the origin oracle to react, the callback proxy, and the guardian vault.",
     steps: [
-      { off: 0.4, do: "move", sel: "#card-reactive", ms: 700 },
-      { off: 2.4, do: "move", sel: "#r-state", ms: 600 }] },
-  { scene: "arch", say: "The vault authenticates the caller, the deployer identity, and the breach itself before moving a single wei.",
-    steps: [
-      { off: 0.4, do: "move", sel: "#card-dest", ms: 700 },
-      { off: 2.2, do: "move", sel: "#d-rec", ms: 600 }] },
+      { off: 0.4, do: "move", sel: "#topology", ms: 800 },
+      { off: 3.2, do: "move", sel: "#topoHop", ms: 600 }] },
+  { scene: "topo", say: "Every action lights only the hops it reached, emerald for a pass, amber for a warning, crimson for a rejection.",
+    steps: [{ off: 0.4, do: "move", sel: "#topology", ms: 800 }] },
   // --- routine tick ---
   { scene: "tick", say: "A routine tick flows through the whole loop.",
-    steps: [{ off: 0.2, do: "slide", sel: "#priceSlider", to: 2465, ms: 1400 }] },
-  { scene: "tick", say: "The origin stamps a sequence number, delivery hands the log to react, and with nothing breached the sentinel stays quiet.",
+    steps: [{ off: 0.1, do: "slide", sel: "#priceSlider", to: 2465, ms: 1300 }] },
+  { scene: "tick", say: "The origin stamps a sequence number, the sweep crosses to react, and with nothing breached the sentinel stays quiet.",
     steps: [
-      { off: 0.3, do: "click", sel: "#btnEmit" },
-      { off: 1.6, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
+      { off: 0.2, do: "click", sel: "#btnEmit" },
+      { off: 1.8, do: "move", sel: "#topology", ms: 700 },
+      { off: 4.8, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
   // --- take-profit breach ---
   { scene: "tp", say: "Now the price runs through the armed take profit at thirty two hundred dollars.",
     steps: [
       { off: 0.3, do: "click", sel: "#btnTP" },
-      { off: 1.7, do: "move", sel: "#d-exp", ms: 600 }] },
-  { scene: "tp", say: "react emits the callback, the proxy delivers it, the vault re-verifies every gate, and TakeProfitExecuted halves the exposure.",
+      { off: 1.9, do: "move", sel: "#topology", ms: 700 }] },
+  { scene: "tp", say: "react emits the callback, the proxy delivers it, the vault re-verifies every gate, and the record lands in the executions table.",
     steps: [
-      { off: 0.3, do: "move", sel: "#trace .tr:last-child", ms: 600 },
-      { off: 3.4, do: "move", sel: "#equitySvg", ms: 800 }] },
-  { scene: "tp", say: "Each execution lands on the equity curve and in the deterministic record log.",
-    steps: [{ off: 0.3, do: "move", sel: "#d-rec", ms: 600 }] },
+      { off: 0.3, do: "scrollTo", sel: "#execTable", offset: 140, ms: 1000 },
+      { off: 1.5, do: "move", sel: "#execTable tbody tr:last-child", ms: 700 },
+      { off: 4.6, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
+  { scene: "tp", say: "The exposure chart steps the vault down on every execution and pins each one with a marker.",
+    steps: [
+      { off: 0.3, do: "move", sel: "#equitySvg", ms: 700 },
+      { off: 2.4, do: "move", sel: "#eqStats", ms: 600 },
+      { off: 3.8, do: "scrollTo", sel: "h1", offset: 18, ms: 800 }] },
   // --- cooldown + stop-loss ---
   { scene: "cool", say: "A second breach inside the cooldown window is suppressed at the sentinel.",
     steps: [
       { off: 0.2, do: "click", sel: "#btnSL" },
-      { off: 1.3, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
-  { scene: "cool", say: "Sixty seconds must pass between callbacks, built for a chain with two hundred millisecond blocks.",
+      { off: 1.5, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
+  { scene: "cool", say: "The sweep stalls amber at the reactive node. Sixty seconds must pass between callbacks on a two hundred millisecond block chain.",
     steps: [
-      { off: 0.3, do: "move", sel: "#r-cd", ms: 600 },
-      { off: 2.6, do: "click", sel: "#btnTime" }] },
-  { scene: "cool", say: "Advance the clock and the stop loss breach fires the same verified loop, taking the vault fully flat.",
+      { off: 0.3, do: "move", sel: "#topology", ms: 700 },
+      { off: 2.8, do: "move", sel: "#r-cd", ms: 600 },
+      { off: 5.4, do: "click", sel: "#btnTime" }] },
+  { scene: "cool", say: "Advance the clock and the stop loss fires the same verified loop, taking the vault fully flat.",
     steps: [
       { off: 0.4, do: "click", sel: "#btnSL" },
-      { off: 1.7, do: "move", sel: "#d-exp", ms: 600 },
-      { off: 3.4, do: "move", sel: "#equitySvg", ms: 700 }] },
+      { off: 1.9, do: "move", sel: "#d-exp", ms: 600 },
+      { off: 3.6, do: "move", sel: "#topology", ms: 700 }] },
   // --- pause / guardian recovery ---
-  { scene: "pause", say: "The vault can refuse on its own authority. With the emergency pause engaged, even a valid callback is rejected at the door.",
+  { scene: "pause", say: "The vault can refuse on its own authority. With the emergency pause engaged, a valid callback is still rejected.",
     steps: [
       { off: 0.4, do: "click", sel: "#btnPause" },
-      { off: 1.3, do: "move", sel: "#d-pause", ms: 500 },
-      { off: 3.0, do: "click", sel: "#btnTime" },
-      { off: 4.2, do: "click", sel: "#btnSL" }] },
-  { scene: "pause", say: "Proxy delivered and identity verified, and still the paused vault turns it away.",
-    steps: [{ off: 0.4, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
+      { off: 1.5, do: "move", sel: "#d-pause", ms: 500 },
+      { off: 2.7, do: "move", sel: "#inv-pause", ms: 500 },
+      { off: 4.2, do: "click", sel: "#btnTime" },
+      { off: 5.1, do: "click", sel: "#btnSL" }] },
+  { scene: "pause", say: "Proxy delivered, identity verified, and the paused vault still turns it away, burning crimson.",
+    steps: [
+      { off: 0.3, do: "move", sel: "#trace .tr:last-child", ms: 600 },
+      { off: 2.6, do: "move", sel: "#topology", ms: 700 }] },
   { scene: "pause", say: "A guardian call unpauses, the next breach executes, and the recovery path is proven end to end.",
     steps: [
       { off: 0.2, do: "click", sel: "#btnPause" },
-      { off: 1.0, do: "click", sel: "#btnTime" },
-      { off: 1.9, do: "click", sel: "#btnSL" },
-      { off: 3.8, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
+      { off: 0.9, do: "click", sel: "#btnTime" },
+      { off: 1.7, do: "click", sel: "#btnSL" },
+      { off: 3.5, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
   // --- forged callback ---
   { scene: "forge", say: "A forged callback injected straight at the vault never reaches the guardrail logic.",
     steps: [
       { off: 0.3, do: "click", sel: "#btnForge" },
-      { off: 1.4, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
-  { scene: "forge", say: "The sender is not the chain's callback proxy, so the very first gate rejects it outright.",
-    steps: [{ off: 0.4, do: "move", sel: "#d-proxy", ms: 700 }] },
-  // --- multi-asset oracle guard ---
-  { scene: "multi", say: "Oracle drift is caught per asset. The feed, the sentinel, and the vault each keep a sequence counter keyed by asset.",
+      { off: 1.5, do: "move", sel: "#trace .tr:last-child", ms: 600 }] },
+  { scene: "forge", say: "The sender is not the chain's callback proxy, so the first gate rejects it and the forged sender stub flares crimson.",
     steps: [
-      { off: 0.1, do: "eval", js: INJECT_MA },
-      { off: 0.9, do: "scrollTo", sel: "#maPanel", offset: 60, ms: 1300 },
-      { off: 2.6, do: "eval", js: "window.__maEmit('0xAAA001', 250000000000)" },
-      { off: 3.9, do: "eval", js: "window.__maEmit('0xBBB002', 251000000000)" },
-      { off: 5.2, do: "eval", js: "window.__maEmit('0xCCC003', 249000000000)" }] },
-  { scene: "multi", say: "Each asset advances its own counter independently.",
+      { off: 0.4, do: "move", sel: "#topology", ms: 700 },
+      { off: 3.2, do: "move", sel: "#d-proxy", ms: 600 },
+      { off: 5.0, do: "move", sel: "#inv-proxy", ms: 500 }] },
+  // --- multi-asset oracle guard on the built-in drift inspector ---
+  { scene: "multi", say: "Oracle drift is caught per asset in the built-in inspector, a second engine in watch-all mode tracking every sequence.",
     steps: [
-      { off: 0.1, do: "eval", js: "window.__maEmit('0xAAA001', 255000000000)" },
-      { off: 1.4, do: "move", sel: "#ma-0xAAA001", ms: 600 }] },
-  { scene: "multi", say: "Replay an old sequence number for one asset and the sentinel rejects it while the others keep flowing.",
+      { off: 0.2, do: "move", sel: "#driftPanel", ms: 800 },
+      { off: 3.2, do: "move", sel: "#driftTable", ms: 700 },
+      { off: 5.0, do: "move", sel: "#drift-0xCCC003", ms: 500 }] },
+  { scene: "multi", say: "Interleave ticks across all three assets and each counter advances on its own.",
     steps: [
-      { off: 0.2, do: "eval", js: "window.__maEmit('0xAAA001', 256000000000, 2)" },
-      { off: 1.6, do: "move", sel: "#maLog", ms: 500 },
-      { off: 3.0, do: "eval", js: "window.__maEmit('0xBBB002', 252000000000)" }] },
-  { scene: "multi", say: "A breach still executes for the other assets, and a replayed delivery is rejected a second time by the vault itself.",
+      { off: 0.2, do: "click", sel: "#driftInterleave" },
+      { off: 1.6, do: "move", sel: "#drift-0xBBB002", ms: 500 },
+      { off: 2.8, do: "move", sel: "#trace .tr:last-child", ms: 500 }] },
+  { scene: "multi", say: "Replay a stale sequence on one asset and the sentinel rejects it while the others keep flowing.",
     steps: [
-      { off: 0.2, do: "eval", js: "window.__maEmit('0xBBB002', 170000000000)" },
-      { off: 2.0, do: "eval", js: "window.__maDeliver('0xBBB002', 1, 170000000000, 3)" },
-      { off: 3.4, do: "move", sel: "#maLog", ms: 500 }] },
+      { off: 0.2, do: "click", sel: "button[data-act='replay'][data-asset='0xAAA001']" },
+      { off: 1.7, do: "move", sel: "#drift-0xAAA001", ms: 500 },
+      { off: 3.6, do: "move", sel: "#trace .tr:last-child", ms: 500 }] },
+  { scene: "multi", say: "A stop loss breach on another asset still runs the full verified loop, lighting every hop emerald.",
+    steps: [
+      { off: 0.2, do: "click", sel: "button[data-act='breach'][data-asset='0xBBB002']" },
+      { off: 1.7, do: "move", sel: "#topology", ms: 700 },
+      { off: 3.4, do: "move", sel: "#drift-0xBBB002", ms: 500 }] },
+  { scene: "multi", say: "Redeliver that same callback and the vault itself rejects the duplicate, replay defense at both layers.",
+    steps: [
+      { off: 0.3, do: "click", sel: "#driftRedeliver" },
+      { off: 1.7, do: "move", sel: "#drift-0xBBB002", ms: 500 },
+      { off: 3.4, do: "move", sel: "#topology", ms: 700 }] },
   // --- verification ---
   { scene: "proof", say: "One hundred sixteen Foundry tests and sixty six Node tests pass on this exact commit.",
     steps: [
       { off: 0.1, do: "eval", js: "__INJECT_PROOF__" },
       { off: 0.8, do: "scrollTo", sel: "#proofPanel", offset: 60, ms: 1300 },
-      { off: 3.0, do: "move", sel: "#proofPanel", ms: 700 }] },
-  { scene: "proof", say: "A headless audit drives real pointer clicks with zero console errors.",
+      { off: 2.8, do: "move", sel: "#proofPanel", ms: 700 }] },
+  { scene: "proof", say: "A headless audit drives real pointer clicks with zero console errors and a zero violation honesty pass.",
     steps: [{ off: 0.5, do: "move", sel: "#proofPanel pre", ms: 700 }] },
   // --- invariants + close ---
-  { scene: "close", say: "Proxy authentication, identity binding, per-asset replay defense, a timestamp cooldown, and independent re-verification.",
+  { scene: "close", say: "Proxy authentication, identity binding, replay defense, a timestamp cooldown, and independent re-verification.",
     steps: [
-      { off: 0.1, do: "eval", js: "__INJECT_INV__" },
-      { off: 0.8, do: "scrollTo", sel: "#invPanel", offset: 60, ms: 1300 },
-      { off: 2.6, do: "move", sel: "#invPanel", ms: 700 }] },
-  { scene: "close", say: "The sentinel proposes, and the vault disposes." },
+      { off: 0.1, do: "scrollTo", sel: "h1", offset: 18, ms: 900 },
+      { off: 1.3, do: "move", sel: "#invariants", ms: 700 },
+      { off: 3.8, do: "move", sel: "#inv-verify", ms: 500 }] },
+  { scene: "close", say: "The sentinel proposes, and the vault disposes.",
+    steps: [{ off: 0.3, do: "move", sel: "#topology", ms: 700 }] },
   { scene: "close", say: "Arm it once, walk away, and let the network stand guard. ReactiveVault Sentinel, Set It and Forget It.",
     steps: [
-      { off: 0.4, do: "eval", js: "window.scrollTo(0, 0)" },
-      { off: 2.0, do: "move", sel: "#flow", ms: 900 }] },
+      { off: 0.4, do: "move", sel: "#modeBadge", ms: 700 },
+      { off: 3.4, do: "move", sel: "h1", ms: 800 }] },
 ];
+
 
 /* ------------------------------------------------------------------ */
 /* Verification commands -> demo/test-proof.txt                        */
@@ -352,6 +314,17 @@ const srtTs = (t) => {
   return `${String(Math.floor(ms / 3600000)).padStart(2, "0")}:${String(Math.floor(ms / 60000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`;
 };
 const assTs = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t) % 60).padStart(2, "0")}.${String(Math.round((t % 1) * 100)).padStart(2, "0")}`;
+
+// demo/narration.txt: the spoken script, one cue per line, scenes split by
+// blank lines (same convention as the other Hark demo pipelines).
+function writeNarrationTxt(cues) {
+  let scene = null;
+  return cues.map((c) => {
+    const gap = scene !== null && c.scene !== scene ? "\n" : "";
+    scene = c.scene;
+    return gap + c.say;
+  }).join("\n") + "\n";
+}
 
 function writeCaptions(cues) {
   let srt = "", ass = `[Script Info]
@@ -628,9 +601,11 @@ the real Reactive Network architecture 1:1 (origin PriceUpdated event ->
 \`react()\` in the ReactVM -> \`Callback\` record -> callback proxy -> guarded
 vault \`executeGuardrail\`). No live Lasna, Base Sepolia or mainnet transactions
 are claimed in this video; \`DEMO.md\` fills with real hashes after the testnet
-run. The multi-asset and verification panels are injected overlays driven by the
-same unmodified \`SentinelSim\` engine and the real output of this run's test
-commands (\`demo/test-proof.txt\`).
+run. Every panel on screen is native to the revamped workstation UI (topology
+sweep, per-asset lastSeq inspector, invariant strip, audit timeline, executions
+table, exposure chart). The only injected overlay is the verification panel,
+which quotes the real output of this run's test commands
+(\`demo/test-proof.txt\`).
 
 ## Cues
 
@@ -668,13 +643,16 @@ async function main() {
 
   const { cues, total, wav } = synth();
   const assPath = writeCaptions(cues);
+  writeFileSync(OUT_NARRATION, writeNarrationTxt(cues));
 
-  // Fill the proof/invariant overlay eval bodies now that proof text exists.
+  // Fill the verification overlay eval body now that proof text exists.
+  // (The multi-asset inspector and the invariant strip are native panels of
+  // the revamped UI; only this verification panel is injected.)
   const esc = JSON.stringify(proofText.trim());
   const proofJs = `(() => {
     if (document.getElementById('proofPanel')) return true;
     var w = document.querySelector('.wrap');
-    var old = document.querySelector('.__l82spacer'); if (old) old.remove();
+    var old = document.querySelector('.__l109spacer'); if (old) old.remove();
     var p = document.createElement('div');
     p.className = 'panel'; p.id = 'proofPanel'; p.style.marginTop = '14px';
     p.innerHTML = '<h2>Verification - run live before this recording</h2>' +
@@ -682,40 +660,17 @@ async function main() {
       '<pre style="font-family:var(--mono);font-size:12.5px;line-height:1.55;color:var(--ink);white-space:pre-wrap;margin:0"></pre>';
     p.querySelector('pre').textContent = ${esc};
     w.appendChild(p);
-    var sp = document.createElement('div'); sp.className = '__l82spacer'; sp.style.height = '150px'; w.appendChild(sp);
-    return true;
-  })()`;
-  const invJs = `(() => {
-    if (document.getElementById('invPanel')) return true;
-    var w = document.querySelector('.wrap');
-    var old = document.querySelector('.__l82spacer'); if (old) old.remove();
-    var p = document.createElement('div');
-    p.className = 'panel'; p.id = 'invPanel'; p.style.marginTop = '14px';
-    var rows = [
-      ['proxy authentication', 'executeGuardrail accepts calls only from the chain callback proxy'],
-      ['rvm id binding', 'the injected identity must equal the bound sentinel deployer'],
-      ['per-asset replay defense', 'sequence numbers must strictly increase at sentinel and vault'],
-      ['timestamp cooldown', 'sixty seconds between callbacks, immune to fast blocks'],
-      ['independent re-verification', 'the vault re-checks arming and the real price breach itself'],
-      ['non-reentrant + pause', 'single-entry execution behind owner pause and withdraw']
-    ];
-    p.innerHTML = '<h2>Security invariants</h2><table style="width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px">' +
-      rows.map(function (r) {
-        return '<tr><td style="padding:4px 10px;color:var(--ok);white-space:nowrap;vertical-align:top">[ok] ' + r[0] + '</td>' +
-          '<td style="padding:4px 10px;color:var(--dim)">' + r[1] + '</td></tr>';
-      }).join('') + '</table>';
-    w.appendChild(p);
-    var sp = document.createElement('div'); sp.className = '__l82spacer'; sp.style.height = '150px'; w.appendChild(sp);
+    var sp = document.createElement('div'); sp.className = '__l109spacer'; sp.style.height = '150px'; w.appendChild(sp);
     return true;
   })()`;
   for (const c of cues) {
     for (const st of c.steps || []) {
       if (st.js === "__INJECT_PROOF__") st.js = proofJs;
-      if (st.js === "__INJECT_INV__") st.js = invJs;
     }
   }
 
   const steps = buildSteps(cues, total);
+  writeFileSync(OUT_STEPS, JSON.stringify(steps, null, 1) + "\n");
   const srv = await serve();
   const url = `http://127.0.0.1:${srv.address().port}/index.html`;
   log(`serving repo on ${url}`);

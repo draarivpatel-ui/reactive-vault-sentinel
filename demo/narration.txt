@@ -1,0 +1,37 @@
+ReactiveVault Sentinel is an autonomous cross-chain guardrail for a vault position.
+A price feed on Base Sepolia, a sentinel on the Reactive Lasna network, and a guarded vault on the destination chain.
+The desk runs offline in simulator mode, and a seven check strip tracks every contract invariant live.
+
+The topology traces the real pipeline, from the origin oracle to react, the callback proxy, and the guardian vault.
+Every action lights only the hops it reached, emerald for a pass, amber for a warning, crimson for a rejection.
+
+A routine tick flows through the whole loop.
+The origin stamps a sequence number, the sweep crosses to react, and with nothing breached the sentinel stays quiet.
+
+Now the price runs through the armed take profit at thirty two hundred dollars.
+react emits the callback, the proxy delivers it, the vault re-verifies every gate, and the record lands in the executions table.
+The exposure chart steps the vault down on every execution and pins each one with a marker.
+
+A second breach inside the cooldown window is suppressed at the sentinel.
+The sweep stalls amber at the reactive node. Sixty seconds must pass between callbacks on a two hundred millisecond block chain.
+Advance the clock and the stop loss fires the same verified loop, taking the vault fully flat.
+
+The vault can refuse on its own authority. With the emergency pause engaged, a valid callback is still rejected.
+Proxy delivered, identity verified, and the paused vault still turns it away, burning crimson.
+A guardian call unpauses, the next breach executes, and the recovery path is proven end to end.
+
+A forged callback injected straight at the vault never reaches the guardrail logic.
+The sender is not the chain's callback proxy, so the first gate rejects it and the forged sender stub flares crimson.
+
+Oracle drift is caught per asset in the built-in inspector, a second engine in watch-all mode tracking every sequence.
+Interleave ticks across all three assets and each counter advances on its own.
+Replay a stale sequence on one asset and the sentinel rejects it while the others keep flowing.
+A stop loss breach on another asset still runs the full verified loop, lighting every hop emerald.
+Redeliver that same callback and the vault itself rejects the duplicate, replay defense at both layers.
+
+One hundred sixteen Foundry tests and sixty six Node tests pass on this exact commit.
+A headless audit drives real pointer clicks with zero console errors and a zero violation honesty pass.
+
+Proxy authentication, identity binding, replay defense, a timestamp cooldown, and independent re-verification.
+The sentinel proposes, and the vault disposes.
+Arm it once, walk away, and let the network stand guard. ReactiveVault Sentinel, Set It and Forget It.
