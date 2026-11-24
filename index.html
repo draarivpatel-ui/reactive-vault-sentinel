@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>ReactiveVault Sentinel Simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307090d'/%3E%3Cpath d='M16 5l9 3.5v7c0 5.6-3.8 9.9-9 11.5-5.2-1.6-9-5.9-9-11.5v-7z' fill='none' stroke='%233fcf8e' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   /* IBM Plex, self-hosted (SIL OFL 1.1, web/fonts/OFL-IBM-Plex.txt). No network fonts. */
   @font-face { font-family: "Plex Sans"; font-weight: 400; font-display: swap;
@@ -402,6 +403,9 @@
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STAGE_CARD = { origin: "card-origin", delivery: "card-reactive", reactive: "card-reactive", callback: "card-dest", vault: "card-dest", dest: "card-dest" };
   var counts = { forged: 0, replay: 0 };
+  // The topology describes whichever engine instance and asset produced the last action.
+  var focus = { inst: sim, asset: sim.config.watchedAsset, tag: "primary" };
+  function cooldownLeft(inst) { return inst.rvm.lastFiredAt ? Math.max(0, inst.rvm.lastFiredAt + inst.config.cooldownSec - inst.now) : 0; }
   var lastVerdict = {};
 
   function fmtE8(v) { return (v / 1e8).toFixed(2); }
@@ -471,14 +475,17 @@
   ];
 
   function nodeState(i) {
-    var a = sim.config.watchedAsset;
+    var m = focus.inst, a = focus.asset;
     if (i === 0) {
-      var last = sim.origin.latest[a];
-      return "seq " + (sim.origin.seq[a] || 0) + " · " + (last ? fmtE8(last) + " USD" : "no ticks yet");
+      var last = m.origin.latest[a];
+      return "seq " + (m.origin.seq[a] || 0) + " · " + (last ? fmtE8(last) + " USD" : "no ticks yet");
     }
-    if (i === 1) return (sim.rn.subscriptionActive ? "subscribed" : "unsubscribed") + " · lastSeq " + (sim.rvm.lastSeq[a] || 0);
+    if (i === 1) {
+      var cd = cooldownLeft(m);
+      return (cd ? "cooling " + cd + "s" : m.rn.subscriptionActive ? "subscribed" : "unsubscribed") + " · lastSeq " + (m.rvm.lastSeq[a] || 0);
+    }
     if (i === 2) return "callback gas " + SentinelSim.CALLBACK_GAS_LIMIT.toLocaleString("en-US");
-    return "exposure " + (sim.dest.exposureBps / 100).toFixed(0) + "% · " + (sim.dest.paused ? "paused" : sim.dest.guard.armed ? "armed" : "disarmed");
+    return "exposure " + (m.dest.exposureBps / 100).toFixed(0) + "% · " + (m.dest.paused ? "paused" : m.dest.guard.armed ? "armed" : "disarmed");
   }
 
   function fit(text, px) {
@@ -613,7 +620,7 @@
     topo.stub = next.stub || "idle";
     var last = order[order.length - 1];
     var hopNames = ["origin oracle", "reactive network", "callback proxy", "guardian vault"];
-    $("topoHop").textContent = "last hop: " + (last.kind === "node" ? hopNames[last.idx] : last.kind === "stub" ? "forged sender" : "in transit");
+    $("topoHop").textContent = focus.tag + ", last hop: " + (last.kind === "node" ? hopNames[last.idx] : last.kind === "stub" ? "forged sender" : "in transit");
     var r = topo.refs; if (!r) return;
     paintTopology(false);
     // Clear the previous path, then sweep the new one hop by hop.
@@ -621,7 +628,7 @@
     for (var b = 0; b < 3; b++) { setCls(r.edges[b].g, "e", "idle"); r.edges[b].g.classList.remove("go"); }
     if (r.stub) setCls(r.stub, "e", "idle");
     var seen = {};
-    var stepMs = reduce ? 0 : 130, k = 0;
+    var stepMs = reduce ? 0 : 60, k = 0;
     order.forEach(function (o) {
       var key = o.kind + (o.idx == null ? "" : o.idx);
       if (seen[key]) return; seen[key] = 1;
@@ -688,6 +695,7 @@
     fn();
     var news = wsim.trace.slice(before);
     wseen = wsim.trace.length;
+    if (asset) focus = { inst: wsim, asset: asset, tag: "watch-all " + asset };
     if (news.length) {
       var lastT = news[news.length - 1];
       var worst = news.filter(function (t) { return !t.ok; })[0];
@@ -728,7 +736,11 @@
         { fn: "executeGuardrail(address,uint8,address,uint256,uint256)", action: r.action, asset: r.asset, priceE8: r.priceE8, seq: r.seq });
     });
   });
-  $("driftTime").addEventListener("click", function () { wsim.tickTime(70); sync(); });
+  $("driftTime").addEventListener("click", function () {
+    wsim.tickTime(70);
+    if (focus.inst !== wsim) focus = { inst: wsim, asset: ASSETS[0], tag: "watch-all " + ASSETS[0] };
+    sync();
+  });
 
   /* ---------------- State panels ---------------- */
   function setInv(id, tone, val, meta) {
@@ -768,12 +780,14 @@
       "  equity=" + fmtWei(sim.dest.equityWei) + "  exposure=" + (sim.dest.exposureBps / 100).toFixed(0) + "%" +
       "  at risk=" + fmtWei(atRisk);
 
-    // Invariant strip: every value read from simulator state, never hard-coded.
+    // Invariant strip. Gate cells show the addresses they bind plus rejection counts from the trace;
+    // cooldown, arming, pause and subscription are read live from engine state.
     setInv("inv-proxy", "ok", "held", counts.forged ? counts.forged + " forged" : shortAddr(sim.config.callbackProxy));
     setInv("inv-rvm", "ok", "bound", shortAddr(sim.config.deployerRvmId));
     setInv("inv-replay", "ok", "held", counts.replay ? counts.replay + " blocked" : "per asset seq");
-    var cdLeft = sim.rvm.lastFiredAt ? sim.rvm.lastFiredAt + sim.config.cooldownSec - sim.now : 0;
-    if (cdLeft > 0) setInv("inv-cool", "warn", "cooling", cdLeft + "s left");
+    var cdMain = cooldownLeft(sim), cdWall = cooldownLeft(wsim);
+    if (cdMain || cdWall) setInv("inv-cool", "warn", (cdMain >= cdWall ? cdMain : cdWall) + "s left",
+      cdMain >= cdWall ? "primary" : "watch-all");
     else setInv("inv-cool", "ok", "ready", sim.config.cooldownSec + "s window");
     setInv("inv-verify", sim.dest.guard.armed ? "ok" : "warn", sim.dest.guard.armed ? "armed" : "disarmed",
       sim.dest.guard.stopLossE8 / 1e8 + " / " + sim.dest.guard.takeProfitE8 / 1e8);
@@ -850,6 +864,7 @@
     return function () {
       fn.apply(null, arguments);
       var news = sim.trace.slice(seen); seen = sim.trace.length;
+      focus = { inst: sim, asset: sim.config.watchedAsset, tag: "primary" };
       pushTrace(news, "main"); routeTopology(news); sync();
     };
   }

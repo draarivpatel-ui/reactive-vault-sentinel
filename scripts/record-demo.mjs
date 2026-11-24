@@ -387,7 +387,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 /* ------------------------------------------------------------------ */
 
 function serve() {
-  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".md": "text/plain", ".txt": "text/plain", ".json": "application/json" };
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".md": "text/plain", ".txt": "text/plain", ".json": "application/json", ".woff2": "font/woff2" };
   const srv = http.createServer((req, res) => {
     try {
       const p = resolve(ROOT, "." + decodeURIComponent(new URL(req.url, "http://x").pathname));
