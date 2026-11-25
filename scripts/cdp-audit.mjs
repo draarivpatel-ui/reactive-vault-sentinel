@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Headless Chromium CDP audit for the ReactiveVault Sentinel simulator.
 // Drives a real Chrome over --remote-debugging-pipe (no debug port, no
-// shared browser): two viewports, real pointer events, console/exception
-// capture, horizontal-overflow check, download interception to a tmp dir,
-// and two screenshots written to docs/screenshots/.
+// shared browser): four viewports (desktop, laptop, tablet, mobile), real
+// pointer events with an elementFromPoint hit test, console/exception capture,
+// horizontal-overflow check, download interception to a tmp dir that is
+// deleted on exit, and two screenshots written to docs/screenshots/.
 //
 // Usage: node scripts/cdp-audit.mjs [--url file:///...] [--out docs/screenshots]
 // Exit 0 only when all checks pass.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, dirname, join } from "node:path";
@@ -130,8 +131,11 @@ class PipeCdp {
 }
 
 async function realClick(cdp, sessionId, selector) {
-  const box = await cdp.eval(sessionId, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return {x: r.left + r.width/2, y: r.top + r.height/2}; })()`);
+  const box = await cdp.eval(sessionId, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null;
+    e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); const x = r.left + r.width/2, y = r.top + r.height/2;
+    const h = document.elementFromPoint(x, y); return { x, y, hit: !!h && (h === e || e.contains(h)) }; })()`);
   if (!box) throw new Error(`no element ${selector}`);
+  if (!box.hit) throw new Error(`${selector} is covered at its center point`);
   for (const type of ["mousePressed", "mouseReleased"]) {
     await cdp.send("Input.dispatchMouseEvent", {
       type, x: box.x, y: box.y, button: "left", clickCount: 1,
@@ -158,8 +162,10 @@ async function audit() {
     await cdp.send("Log.enable", {}, sessionId);
 
     const views = [
-      { name: "desktop-1440x900", width: 1440, height: 900, mobile: false },
-      { name: "mobile-390x844", width: 390, height: 844, mobile: true },
+      { name: "desktop-1440x900", width: 1440, height: 900, mobile: false, shot: true },
+      { name: "laptop-1100x800", width: 1100, height: 800, mobile: false, shot: false },
+      { name: "tablet-768x1024", width: 768, height: 1024, mobile: false, shot: false },
+      { name: "mobile-390x844", width: 390, height: 844, mobile: true, shot: true },
     ];
     let shotIx = 0;
     for (const v of views) {
@@ -186,6 +192,9 @@ async function audit() {
       const recCount = await cdp.eval(sessionId, `document.getElementById('d-rec').textContent`);
       console.log(`   vault records after SL breach click: ${recCount}`);
 
+      if (!v.shot) continue;
+      await cdp.eval(sessionId, "window.scrollTo(0, 0)");
+      await new Promise((r) => setTimeout(r, 650));
       const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId);
       const file = join(OUT_DIR, `simulator-${v.width}x${v.height}.png`);
       writeFileSync(file, Buffer.from(shot.data, "base64"));
@@ -216,7 +225,8 @@ async function audit() {
   const dlFiles = readdirSync(DL_DIR);
   console.log(`downloads dir (${DL_DIR}): ${dlFiles.length} file(s)`);
   const homeDl = `${process.env.HOME}/Downloads`;
-  console.log("NOTE: audit writes nothing to ~/Downloads; downloads route to the tmp dir above.");
+  console.log("NOTE: audit writes nothing to ~/Downloads; downloads route to the tmp dir above, removed now.");
+  rmSync(WORK, { recursive: true, force: true });
 
   if (failures.length) {
     console.log("\nCDP AUDIT FAIL");

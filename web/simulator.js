@@ -31,6 +31,15 @@
     };
   }
 
+  // Which guardrail a positive price trips, using the same inclusive comparisons
+  // react() applies (stop-loss checked first). Read-only: drives UI readouts.
+  function classifyPrice(priceE8, stopLossE8, takeProfitE8) {
+    if (!(priceE8 > 0)) return "invalid";
+    if (stopLossE8 > 0 && priceE8 <= stopLossE8) return "stop-loss";
+    if (takeProfitE8 > 0 && priceE8 >= takeProfitE8) return "take-profit";
+    return "band";
+  }
+
   function createSimulator(config) {
     config = config || {};
     var sim = {
@@ -254,6 +263,9 @@
       return last;
     };
 
+    sim.classifyPrice = function (priceE8) {
+      return classifyPrice(priceE8, sim.config.stopLossE8, sim.config.takeProfitE8);
+    };
     sim.equityCurve = function () { return sim.equityHistory.slice(); };
     sim.reset = function () { return createSimulator(sim.config); };
     sim.deposit(1000000); // seed demo equity as a first trace entry
@@ -263,6 +275,7 @@
 
   return {
     createSimulator: createSimulator,
+    classifyPrice: classifyPrice,
     PRICE_UPDATED_TOPIC_0: PRICE_UPDATED_TOPIC_0,
     CALLBACK_GAS_LIMIT: CALLBACK_GAS_LIMIT,
     ACTION_STOP_LOSS: ACTION_STOP_LOSS,

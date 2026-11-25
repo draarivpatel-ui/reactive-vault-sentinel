@@ -62,6 +62,8 @@ Dependency: [`reactive-lib`](https://github.com/Reactive-Network/reactive-lib) v
 
 Open `index.html` in a browser. It is a fully offline, deterministic simulator of the exact pipeline above, labeled Simulator mode on screen; it makes zero network calls (fonts are self-hosted IBM Plex under the SIL OFL in `web/fonts/`). Drag the price slider, emit ticks, breach guardrails, run a seeded random walk, pause or disarm the vault, pause the sentinel subscription, and fire a forged callback to watch the callback proxy gate reject it.
 
+- **Vault telemetry:** a headline band reads the vault guard state (guarded, disarmed, paused, sentinel halted, exited), the last oracle price with the guardrail zone it falls in, live exposure and the stop-loss / take-profit execution split.
+- **Price zone readout:** the price control flags SL or TP before you emit, using `classifyPrice`, the same inclusive comparisons `react()` applies (a Node test sweeps the slider range to prove they agree).
 - **Topology:** an SVG flow (origin oracle, Reactive Network `react()`, callback proxy, guardian vault) lights the hops each action actually reached: emerald for accepted, amber for cooldown or a dropped delivery, crimson for rejections and the emergency pause.
 - **Invariant strip:** proxy gate, RVM id binding, per asset replay guard, cooldown, vault re-verification, emergency pause and subscription, all read from simulator state.
 - **Per asset lastSeq inspector:** a second engine instance in watch-all mode (`watchedAsset` unset) with three assets; tick, replay a stale seq, breach, or redeliver the last callback to see the sentinel and vault reject replays per asset while the other assets keep flowing.
@@ -80,9 +82,9 @@ cp .env.example .env # fill in a TESTNET-ONLY key (see warnings below)
 ## Tests and audits
 
 ```bash
-forge test -vv       # 116 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
-npm test             # 66 Node tests: preflight + simulator state machine
-node scripts/cdp-audit.mjs   # headless Chrome audit + screenshots
+forge test -vv       # 125 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
+npm test             # 75 Node tests: preflight + simulator state machine
+node scripts/cdp-audit.mjs   # headless Chrome audit: 4 viewports + screenshots
 ```
 
 ## Testnet deploy (3 steps)
@@ -113,8 +115,8 @@ src/                     the three contracts
 script/DeploySentinel.s.sol   per-purpose forge deploy functions
 scripts/reactive-preflight.mjs   env + RPC + tooling preflight
 scripts/cdp-audit.mjs      headless Chrome CDP audit
-test/                    116-test Foundry suite
-test-node/               66-test Node suite (node:test, zero deps)
+test/                    125-test Foundry suite
+test-node/               75-test Node suite (node:test, zero deps)
 web/simulator.js         shared simulator state machine (UMD)
 web/fonts/               self-hosted IBM Plex (SIL OFL 1.1)
 index.html               interactive cross-chain simulator

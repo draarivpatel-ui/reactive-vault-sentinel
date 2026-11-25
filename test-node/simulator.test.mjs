@@ -404,3 +404,26 @@ test("inverted thresholds are rejected when arming", () => {
   assert.equal(ok, false);
   assert.ok(sim.trace.some((t) => /inverted thresholds/.test(t.detail)));
 });
+
+test("classifyPrice uses the inclusive react() boundaries", () => {
+  const { classifyPrice } = pkg;
+  assert.equal(classifyPrice(1800e8, 1800e8, 3200e8), "stop-loss");
+  assert.equal(classifyPrice(1800e8 + 1, 1800e8, 3200e8), "band");
+  assert.equal(classifyPrice(3200e8, 1800e8, 3200e8), "take-profit");
+  assert.equal(classifyPrice(3200e8 - 1, 1800e8, 3200e8), "band");
+  assert.equal(classifyPrice(0, 1800e8, 3200e8), "invalid");
+  assert.equal(classifyPrice(1e8, 0, 3200e8), "band");
+  assert.equal(classifyPrice(9999e8, 1800e8, 0), "band");
+});
+
+test("classifyPrice agrees with the action react() fires across the slider range", () => {
+  for (let usd = 500; usd <= 4500; usd += 25) {
+    const sim = createSimulator(CFG);
+    const p = usd * 1e8;
+    const zone = sim.classifyPrice(p);
+    sim.emitTick(p);
+    const rec = sim.dest.executionLog[0];
+    if (zone === "band") assert.equal(rec, undefined, `no execution expected at ${usd}`);
+    else assert.equal(rec.action, zone === "stop-loss" ? ACTION_STOP_LOSS : ACTION_TAKE_PROFIT, `action at ${usd}`);
+  }
+});

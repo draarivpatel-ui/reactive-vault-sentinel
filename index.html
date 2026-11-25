@@ -20,15 +20,15 @@
     src: url("web/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
 
   :root {
-    --bg: #07090d;
-    --surface: #0d1117;
-    --surface-2: #121821;
-    --surface-3: #18202b;
-    --line: #222c39;
-    --line-strong: #324051;
-    --ink: #e7ecf2;
-    --ink-2: #b7c2cf;
-    --dim: #93a1b2;
+    --bg: #06080c;
+    --surface: #0c1016;
+    --surface-2: #11171f;
+    --surface-3: #172029;
+    --line: #1f2834;
+    --line-strong: #2f3c4c;
+    --ink: #e8edf3;
+    --ink-2: #b9c4d0;
+    --dim: #94a2b3;
     --ok: #3fcf8e;
     --warn: #e9b450;
     --bad: #f47b7b;
@@ -36,18 +36,29 @@
     --ok-tint: rgba(63, 207, 142, .11);
     --warn-tint: rgba(233, 180, 80, .12);
     --bad-tint: rgba(244, 123, 123, .12);
+    --signal-tint: rgba(140, 182, 255, .11);
+    --ok-edge: rgba(63, 207, 142, .45);
+    --warn-edge: rgba(233, 180, 80, .45);
+    --bad-edge: rgba(244, 123, 123, .45);
+    --signal-edge: rgba(140, 182, 255, .45);
     --sans: "Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --cond: "Plex Condensed", "Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     --mono: "Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --acc: var(--signal);
     --panel: var(--surface);
     --panel2: var(--surface-2);
-    --radius: 10px;
+    --radius: 12px;
+    --lift: inset 0 1px 0 rgba(255, 255, 255, .03), 0 18px 40px -28px rgba(0, 0, 0, .9);
+    --ease: cubic-bezier(.16, 1, .3, 1);
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); scrollbar-color: var(--line-strong) var(--bg); }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-    font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  body { margin: 0; color: var(--ink); font: 400 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(1100px 520px at 8% -14%, rgba(140, 182, 255, .075), transparent 62%),
+      radial-gradient(900px 460px at 100% -8%, rgba(63, 207, 142, .045), transparent 60%),
+      var(--bg);
+    background-repeat: no-repeat; }
   ::selection { background: rgba(140, 182, 255, .32); color: #fff; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -55,29 +66,63 @@
   :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
   .num, .kv b, td, .mono { font-variant-numeric: tabular-nums; }
 
-  .wrap { max-width: 1440px; margin: 0 auto; padding: 18px 24px 56px; }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 20px 24px 56px; }
 
   /* Header */
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-  h1 { font: 600 26px/1.1 var(--cond); letter-spacing: -.01em; margin: 0; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand svg { width: 34px; height: 34px; flex: none; }
+  h1 { font: 600 28px/1.1 var(--cond); letter-spacing: -.015em; margin: 0; }
   .mode { display: inline-flex; align-items: center; gap: 10px; padding: 7px 12px 7px 10px;
-    border: 1px solid rgba(233, 180, 80, .45); background: var(--warn-tint); border-radius: 8px; }
+    border: 1px solid var(--warn-edge); background: var(--warn-tint); border-radius: 8px; }
   .mode svg { width: 16px; height: 16px; flex: none; }
   .mode b { font: 600 13px/1.2 var(--sans); color: var(--warn); }
   .mode span { font: 400 13px/1.2 var(--sans); color: var(--ink-2); }
 
+  /* Vault telemetry */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 12px; border: 1px solid var(--line);
+    border-radius: var(--radius); background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: var(--lift); overflow: hidden; }
+  .kpi { position: relative; min-width: 0; padding: 9px 18px 11px; border-left: 1px solid var(--line); }
+  .kpi:first-child { border-left: 0; }
+  .kpi .k { display: block; font-size: 12px; line-height: 1.3; color: var(--ink-2); white-space: nowrap; }
+  .kpi .kx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 29px; margin-top: 2px; min-width: 0; }
+  .kpi b { font: 600 25px/1.1 var(--cond); letter-spacing: -.01em; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .kpi small { font: 400 12px/1.2 var(--mono); color: var(--dim); white-space: nowrap; }
+  .kpi .dot { width: 10px; height: 10px; }
+  .kpi.t-ok b { color: var(--ok); } .kpi.t-warn b { color: var(--warn); }
+  .kpi.t-bad b { color: var(--bad); } .kpi.t-sig b { color: var(--signal); }
+  .kpi::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: transparent; transition: background-color .3s; }
+  .kpi.t-ok::after { background: linear-gradient(90deg, var(--ok), transparent); }
+  .kpi.t-warn::after { background: linear-gradient(90deg, var(--warn), transparent); }
+  .kpi.t-bad::after { background: linear-gradient(90deg, var(--bad), transparent); }
+  .kpi.t-sig::after { background: linear-gradient(90deg, var(--signal), transparent); }
+  .kpi.idle b { color: var(--dim); }
+  .tag { display: inline-flex; align-items: center; font: 500 12px/1 var(--mono); padding: 5px 8px; border-radius: 6px; white-space: nowrap;
+    color: var(--ink-2); background: var(--surface-3); border: 1px solid var(--line-strong); }
+  .tag:empty { display: none; }
+  .tag.t-ok { color: var(--ok); border-color: var(--ok-edge); background: var(--ok-tint); }
+  .tag.t-bad { color: var(--bad); border-color: var(--bad-edge); background: var(--bad-tint); }
+  .tag.t-sig { color: var(--signal); border-color: var(--signal-edge); background: var(--signal-tint); }
+  .meter { flex: 1 1 auto; min-width: 40px; max-width: 200px; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #5d8fe8, var(--signal));
+    transition: width .5s var(--ease); }
+
   /* Invariant strip */
-  .inv { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 0 14px; padding: 0;
-    list-style: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-  .inv li { padding: 9px 14px 10px; min-width: 0; border-left: 1px solid var(--line); }
+  .inv { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 0 12px; padding: 0;
+    list-style: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--lift); overflow: hidden; }
+  .inv li { padding: 9px 14px 10px; min-width: 0; border-left: 1px solid var(--line); transition: background-color .3s; }
   .inv li:first-child { border-left: 0; }
+  .inv li.t-warn { background: linear-gradient(180deg, rgba(233, 180, 80, .06), transparent); }
+  .inv li.t-bad { background: linear-gradient(180deg, rgba(244, 123, 123, .08), transparent); }
   .inv .k { display: block; font-size: 12px; line-height: 1.3; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .inv .v { display: flex; align-items: center; gap: 7px; margin-top: 3px; font: 500 13px/1.3 var(--mono); color: var(--ink); white-space: nowrap; }
-  .inv .v i { font-style: normal; color: var(--dim); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+  .inv .v { display: flex; flex-wrap: wrap; align-items: center; column-gap: 7px; row-gap: 0; margin-top: 3px; font: 500 13px/1.35 var(--mono); color: var(--ink); }
+  .inv .v .val { white-space: nowrap; }
+  .inv .v i { font-style: normal; color: var(--dim); font-weight: 400; min-width: 0; overflow-wrap: anywhere; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dim); }
   .t-ok .dot, .dot.t-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-tint); }
   .t-warn .dot, .dot.t-warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-tint); }
   .t-bad .dot, .dot.t-bad { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-tint); }
+  .t-sig .dot, .dot.t-sig { background: var(--signal); box-shadow: 0 0 0 3px var(--signal-tint); }
 
   /* Workstation grid */
   .desk { display: grid; gap: 14px;
@@ -90,10 +135,10 @@
   .a-topo { grid-area: topo; } .a-ctrl { grid-area: ctrl; } .a-insp { grid-area: insp; }
   .a-ledger { grid-area: ledger; } .a-trace { grid-area: trace; } .a-records { grid-area: records; } .a-chart { grid-area: chart; }
 
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
-  .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin: 0 0 10px; }
-  h2 { font: 600 15px/1.25 var(--cond); letter-spacing: 0; color: var(--ink); margin: 0; text-transform: none; }
-  h3 { font: 600 13px/1.3 var(--sans); color: var(--ink-2); margin: 16px 0 8px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px 16px; min-width: 0; box-shadow: var(--lift); }
+  .ph { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin: 0 0 10px; min-height: 22px; }
+  h2 { font: 600 16px/1.25 var(--cond); letter-spacing: 0; color: var(--ink); margin: 0; text-transform: none; }
+  h3 { font: 600 13px/1.3 var(--sans); color: var(--ink-2); margin: 12px 0 7px; }
   .count { font: 400 12px/1 var(--mono); color: var(--dim); white-space: nowrap; }
 
   /* Topology */
@@ -101,9 +146,12 @@
   #topology { display: block; width: 100%; height: auto; overflow: visible; }
   #topology text { font-family: var(--sans); }
   #topology .band { fill: var(--surface-2); }
-  #topology .band.alt { fill: #0f141c; }
+  #topology .band.alt { fill: #0e131a; }
   #topology .band-label { fill: var(--dim); font: 400 12px var(--mono); }
-  #topology .node rect { fill: var(--surface-3); stroke: var(--line-strong); stroke-width: 1; transition: stroke .25s, fill .25s; }
+  #topology .node .box { fill: var(--surface-3); stroke: var(--line-strong); stroke-width: 1; transition: stroke .25s, fill .25s; }
+  #topology .node .accent { fill: var(--line-strong); transition: fill .25s; }
+  #topology .node .idx { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; transition: stroke .25s; }
+  #topology .node .idx-t { fill: var(--ink-2); font: 500 11px var(--mono); }
   #topology .node .ttl { fill: var(--ink); font: 600 16px var(--cond); }
   #topology .node .sub { fill: var(--ink-2); font: 400 12px var(--mono); }
   #topology .state { fill: var(--ink-2); font: 400 12px var(--mono); }
@@ -113,9 +161,11 @@
   #topology .pulse { stroke-width: 3; fill: none; stroke-linecap: round; opacity: 0; }
   #topology .stub { stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 4 4; fill: none; }
   #topology .stub-label { fill: var(--dim); font: 400 12px var(--mono); }
-  #topology .n-ok rect { stroke: var(--ok); fill: #12241f; }
-  #topology .n-warn rect { stroke: var(--warn); fill: #262113; }
-  #topology .n-bad rect { stroke: var(--bad); fill: #2a1719; }
+  #topology .n-ok .box { stroke: var(--ok); fill: #10231d; filter: drop-shadow(0 0 14px rgba(63, 207, 142, .2)); }
+  #topology .n-warn .box { stroke: var(--warn); fill: #252013; filter: drop-shadow(0 0 14px rgba(233, 180, 80, .18)); }
+  #topology .n-bad .box { stroke: var(--bad); fill: #2a1618; filter: drop-shadow(0 0 14px rgba(244, 123, 123, .2)); }
+  #topology .n-ok .accent { fill: var(--ok); } #topology .n-warn .accent { fill: var(--warn); } #topology .n-bad .accent { fill: var(--bad); }
+  #topology .n-ok .idx { stroke: var(--ok); } #topology .n-warn .idx { stroke: var(--warn); } #topology .n-bad .idx { stroke: var(--bad); }
   #topology .n-ok .verdict, #topology .v-ok { fill: var(--ok); }
   #topology .n-warn .verdict, #topology .v-warn { fill: var(--warn); }
   #topology .n-bad .verdict, #topology .v-bad { fill: var(--bad); }
@@ -127,7 +177,7 @@
   #topology .e-ok .pulse { stroke: #b9f3d6; }
   #topology .e-warn .pulse { stroke: #f7dca6; }
   #topology .e-bad .pulse { stroke: #ffc4c4; }
-  #topology .go .pulse { animation: travel .52s cubic-bezier(.16, 1, .3, 1) both; }
+  #topology .go .pulse { animation: travel .52s var(--ease) both; }
   @keyframes travel {
     0% { stroke-dashoffset: 18px; opacity: 1; }
     75% { opacity: 1; }
@@ -135,12 +185,16 @@
   }
 
   /* Controls */
-  .ctl-price { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 0 8px; }
+  .ctl-price { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
   .ctl-price .lbl { font-size: 12px; color: var(--ink-2); }
-  .pill { font: 500 13px/1 var(--mono); color: var(--ink); background: var(--surface-3); border: 1px solid var(--line);
-    border-radius: 6px; padding: 5px 8px; white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font: 500 13px/1 var(--mono); color: var(--ink); background: var(--surface-3);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; white-space: nowrap; transition: color .2s, border-color .2s, background-color .2s; }
   .pill b { font-weight: 500; }
-  .slider { position: relative; padding-bottom: 20px; }
+  .pill .ztag { font-weight: 500; padding-left: 6px; border-left: 1px solid currentColor; }
+  .pill .ztag:empty { display: none; }
+  .pill.z-stop-loss { color: var(--bad); border-color: var(--bad-edge); background: var(--bad-tint); }
+  .pill.z-take-profit { color: var(--ok); border-color: var(--ok-edge); background: var(--ok-tint); }
+  .slider { position: relative; padding-bottom: 21px; margin-bottom: 2px; }
   input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; }
   input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px;
     background: linear-gradient(90deg,
@@ -148,52 +202,64 @@
       var(--line-strong) var(--sl), var(--line-strong) var(--tp),
       rgba(63, 207, 142, .55) var(--tp), rgba(63, 207, 142, .55) 100%); }
   input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
-    background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+    background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 1px 4px rgba(0, 0, 0, .5); transition: background-color .2s; }
+  input[type=range].z-stop-loss::-webkit-slider-thumb { background: var(--bad); }
+  input[type=range].z-take-profit::-webkit-slider-thumb { background: var(--ok); }
   input[type=range]::-moz-range-track { height: 6px; border-radius: 6px; background: var(--line-strong); }
   input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 3px solid var(--surface); }
-  .tick { position: absolute; top: 24px; transform: translateX(-50%); font: 400 12px/1 var(--mono); white-space: nowrap; }
+  .tick { position: absolute; top: 25px; transform: translateX(-50%); font: 400 12px/1 var(--mono); white-space: nowrap; }
+  .tick::before { content: ""; position: absolute; left: 50%; top: -9px; width: 1px; height: 6px; background: currentColor; opacity: .7; }
   .tick.sl { color: var(--bad); } .tick.tp { color: var(--ok); }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .btns .wide { grid-column: 1 / -1; }
   button { font: 600 13px/1.2 var(--sans); color: var(--ink); background: var(--surface-3); border: 1px solid var(--line-strong);
-    border-radius: 7px; padding: 8px 4px; min-height: 36px; white-space: nowrap; letter-spacing: -.005em; cursor: pointer; text-align: center;
-    transition: border-color .15s, background-color .15s, transform .08s; }
+    border-radius: 8px; padding: 8px 4px; min-height: 36px; white-space: nowrap; letter-spacing: -.005em; cursor: pointer; text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
+    transition: border-color .15s, background-color .15s, color .15s, transform .08s; }
   button:hover { border-color: #4a5a6e; background: #1d2633; }
   button:active { transform: translateY(1px); }
-  button:disabled { color: var(--dim); background: var(--surface-2); border-color: var(--line); cursor: not-allowed; transform: none; }
-  button.good { color: var(--ok); border-color: rgba(63, 207, 142, .5); background: var(--ok-tint); }
-  button.good:hover { background: rgba(63, 207, 142, .18); }
-  button.warn { color: var(--warn); border-color: rgba(233, 180, 80, .45); }
-  button.danger { color: var(--bad); border-color: rgba(244, 123, 123, .45); }
+  button:disabled { color: var(--dim); background: var(--surface-2); border-color: var(--line); cursor: not-allowed; transform: none; box-shadow: none; }
+  button.good { color: var(--ok); border-color: var(--ok-edge); background: var(--ok-tint); }
+  button.good:hover { background: rgba(63, 207, 142, .19); border-color: rgba(63, 207, 142, .7); }
+  button.warn { color: var(--warn); border-color: var(--warn-edge); }
+  button.warn:hover { background: var(--warn-tint); }
+  button.danger { color: var(--bad); border-color: var(--bad-edge); }
   button.danger:hover { background: var(--bad-tint); }
-  button.sm { min-height: 30px; padding: 5px 8px; font-size: 12px; }
+  button[aria-pressed="true"] { background: var(--surface-2); border-style: dashed; }
+  button.sm { min-height: 30px; padding: 5px 9px; font-size: 12px; border-radius: 7px; }
 
   /* Inspector */
   table { width: 100%; border-collapse: collapse; }
   th { font: 600 12px/1.3 var(--sans); color: var(--ink-2); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td { font: 400 13px/1.3 var(--mono); color: var(--ink); padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { font: 400 13px/1.3 var(--mono); color: var(--ink); padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   tbody tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background-color .2s; }
+  tbody tr:hover { background: rgba(255, 255, 255, .018); }
   th.r, td.r { text-align: right; }
-  .verd { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; overflow: hidden; color: var(--ink-2); }
-  .verd .vt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .verd { display: inline-flex; align-items: flex-start; gap: 7px; max-width: 100%; color: var(--ink-2); }
+  .verd .dot { margin-top: 5px; }
+  .verd .vt { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
   .verd.t-ok { color: var(--ok); } .verd.t-warn { color: var(--warn); } .verd.t-bad { color: var(--bad); }
   #driftTable { table-layout: fixed; }
   #driftTable th { white-space: normal; vertical-align: bottom; }
-  #driftTable td.vcell { overflow: hidden; }
+  #driftTable td.vcell { white-space: normal; }
+  #driftTable td.asset { font-weight: 500; }
   .drift-0 { color: var(--ok); } .drift-n { color: var(--warn); }
   .acts { display: flex; gap: 6px; justify-content: flex-end; }
-  .foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 
   /* Ledger (contract state) */
-  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-  .card { padding: 12px 14px; min-width: 0; border-left: 1px solid var(--line); transition: background-color .3s; }
+  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--lift); }
+  .card { position: relative; padding: 14px 16px; min-width: 0; border-left: 1px solid var(--line); transition: background-color .3s; }
+  .card::before { content: ""; position: absolute; left: 16px; right: 16px; top: -1px; height: 2px; border-radius: 0 0 2px 2px; background: transparent; transition: background-color .3s; }
   .card:first-child { border-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
   .card:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-  .card.hit { background: #141d29; }
-  .card .hdr { display: flex; flex-direction: column; gap: 0; margin-bottom: 2px; }
-  .card .name { font: 600 14px/1.3 var(--cond); color: var(--ink); }
-  .card .chain { font: 400 12px/1.3 var(--mono); color: var(--dim); white-space: nowrap; }
-  .card .sub { color: var(--dim); font: 400 12px/1.4 var(--mono); overflow-wrap: anywhere; margin-bottom: 4px; }
+  .card.hit { background: #121b26; }
+  .card.hit::before { background: var(--signal); }
+  .card .hdr { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; }
+  .card .name { font: 600 15px/1.3 var(--cond); color: var(--ink); }
+  .card .chain { font: 400 12px/1.3 var(--mono); color: var(--signal); white-space: nowrap; }
+  .card .sub { color: var(--dim); font: 400 12px/1.4 var(--mono); overflow-wrap: anywhere; margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .kv { display: flex; justify-content: space-between; gap: 10px; font: 400 12px/1.4 var(--mono); padding: 3px 0; color: var(--ink-2); }
   .kv b { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; text-align: right; }
 
@@ -201,7 +267,9 @@
   .a-trace { display: flex; flex-direction: column; }
   .trace-box { position: relative; flex: 1 1 auto; min-height: 340px; }
   #trace { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
-  .tr { display: grid; grid-template-columns: 82px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 8px 4px 8px 2px; border-bottom: 1px solid var(--line); }
+  .tr { display: grid; grid-template-columns: 82px minmax(0, 1fr); column-gap: 10px; align-items: start; padding: 8px 4px 8px 8px; border-bottom: 1px solid var(--line); }
+  .tr.t-warn { box-shadow: inset 2px 0 0 var(--warn); }
+  .tr.t-bad { box-shadow: inset 2px 0 0 var(--bad); }
   .tr .meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .tr .tm { font: 400 12px/1.4 var(--mono); color: var(--dim); }
   .tr .st { display: inline-flex; align-items: center; gap: 6px; font: 400 12px/1.4 var(--mono); color: var(--ink-2); }
@@ -212,16 +280,35 @@
   .tr.t-warn .lb { color: var(--warn); } .tr.t-bad .lb { color: var(--bad); }
   .tr .src { font: 400 12px/1.4 var(--mono); color: var(--signal); }
   .tr .dt { font: 400 12px/1.45 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
-  .tr.fresh { animation: land .6s cubic-bezier(.16, 1, .3, 1); }
+  .tr.fresh { animation: land .6s var(--ease); }
   @keyframes land { from { background: rgba(140, 182, 255, .10); } to { background: transparent; } }
 
   /* Chart + records */
   .chart-box svg { width: 100%; height: auto; display: block; }
   svg { display: block; }
-  .stat { font: 400 12px/1.5 var(--mono); color: var(--ink-2); margin-top: 8px; }
+  #equitySvg .grid { stroke: var(--line); stroke-width: 1; }
+  #equitySvg .axis { fill: var(--dim); font: 400 12px var(--mono); }
+  #equitySvg .hint { fill: var(--dim); font: 400 13px var(--sans); }
+  #equitySvg .area { fill: url(#expFill); }
+  #equitySvg .line { fill: none; stroke: var(--signal); stroke-width: 2; stroke-linejoin: round; }
+  #equitySvg .mk { stroke: var(--surface); stroke-width: 2; }
+  #equitySvg .mk.sl { fill: var(--bad); } #equitySvg .mk.tp { fill: var(--ok); }
+  .legend { display: inline-flex; align-items: center; gap: 12px; font: 400 12px/1 var(--mono); color: var(--dim); white-space: nowrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 8px; height: 8px; border-radius: 50%; }
+  .legend .sl { background: var(--bad); } .legend .tp { background: var(--ok); }
+  .stat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .stat div { min-width: 0; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+  .stat span { display: block; font-size: 12px; line-height: 1.3; color: var(--ink-2); white-space: nowrap; }
+  .stat b { display: block; margin-top: 2px; font: 500 13px/1.3 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .tablewrap { overflow-x: auto; }
-  .empty { color: var(--dim); font-size: 13px; padding: 10px 0 4px; }
-  .note { color: var(--dim); font-size: 12px; margin-top: 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--mono); padding: 4px 8px; border-radius: 6px; border: 1px solid; }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .chip.sl { color: var(--bad); border-color: var(--bad-edge); background: var(--bad-tint); }
+  .chip.tp { color: var(--ok); border-color: var(--ok-edge); background: var(--ok-tint); }
+  .empty { display: flex; align-items: center; gap: 12px; color: var(--dim); font-size: 13px; padding: 16px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+  .empty svg { width: 20px; height: 20px; flex: none; }
+  .note { color: var(--dim); font-size: 12px; margin-top: 18px; }
 
   @media (max-width: 1359px) {
     .desk { grid-template-columns: 300px minmax(0, 1fr);
@@ -230,19 +317,32 @@
     .inv li:nth-child(4n+1) { border-left: 0; }
     .inv li:nth-child(n+5) { border-top: 1px solid var(--line); }
   }
+  @media (max-width: 1099px) {
+    .desk { grid-template-areas: "topo topo" "insp insp" "ctrl trace" "ledger ledger" "records records" "chart chart"; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi:nth-child(odd) { border-left: 0; }
+    .kpi:nth-child(n+3) { border-top: 1px solid var(--line); }
+  }
   @media (max-width: 899px) {
-    .desk { grid-template-columns: minmax(0, 1fr);
+    .desk { gap: 14px; grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "ctrl" "topo" "insp" "ledger" "trace" "chart" "records"; }
-    .wrap { padding: 14px 16px 40px; }
-    h1 { font-size: 22px; }
+    .wrap { padding: 16px 16px 40px; }
+    h1 { font-size: 23px; }
+    .brand svg { width: 28px; height: 28px; }
     .top { gap: 10px; margin-bottom: 12px; }
-    .inv { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi { padding: 10px 14px 12px; }
+    .kpi:nth-child(odd) { border-left: 0; }
+    .kpi:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .kpi b { font-size: 21px; }
+    .kpi .kx { min-height: 28px; flex-wrap: wrap; row-gap: 4px; }
+    .inv { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
     .inv li { padding: 7px 12px 8px; border-left: 0; }
     .inv li:nth-child(even) { border-left: 1px solid var(--line); }
     .inv li:nth-child(n+3) { border-top: 1px solid var(--line); }
     .inv li:nth-child(7) { grid-column: 1 / -1; }
-    .inv .v { flex-wrap: wrap; row-gap: 0; }
-    .inv .v i { white-space: normal; overflow-wrap: anywhere; flex-basis: 100%; padding-left: 15px; }
+    .inv .v i { flex-basis: 100%; padding-left: 15px; }
+    .panel { padding: 14px 16px; }
     .mode { width: 100%; flex-wrap: wrap; row-gap: 2px; }
     .mode b { white-space: nowrap; }
     .flow { grid-template-columns: minmax(0, 1fr); }
@@ -254,16 +354,22 @@
     #execTable th:nth-child(8), #execTable td:nth-child(8) { display: none; }
     #driftTable colgroup, #driftTable thead { display: none; }
     #driftTable { table-layout: auto; }
-    #driftTable tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    #driftTable tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
     #driftTable tbody tr:last-child { border-bottom: 0; }
+    #driftTable tbody tr:hover { background: transparent; }
     #driftTable td { border: 0; padding: 0; text-align: left; white-space: normal; }
     #driftTable td::before { content: attr(data-label); display: block; white-space: nowrap; font: 400 12px/1.3 var(--sans); color: var(--ink-2); margin-bottom: 2px; }
     #driftTable td.asset, #driftTable td.vcell, #driftTable td.acell { grid-column: 1 / -1; }
     #driftTable td.asset::before, #driftTable td.acell::before { display: none; }
-    #driftTable td.asset { font-weight: 500; }
-    #driftTable .acts { justify-content: flex-start; }
+    #driftTable .acts { justify-content: flex-start; margin-top: 4px; }
     #driftTable .acts button { flex: 1; }
     .trace-box { min-height: 0; height: 380px; }
+  }
+  @media (max-width: 420px) {
+    .kpi b { font-size: 19px; }
+    #execTable th:nth-child(5), #execTable td:nth-child(5) { display: none; }
+    #execTable th, #execTable td { padding-left: 6px; padding-right: 6px; }
+    .chip::before { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -273,18 +379,28 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>ReactiveVault Sentinel</h1>
+    <div class="brand">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#0f1620" stroke="#2f3c4c"/><path d="M17 6.5l8.5 3.3v6.6c0 5.3-3.6 9.4-8.5 10.9-4.9-1.5-8.5-5.6-8.5-10.9V9.8z" fill="rgba(63,207,142,.12)" stroke="#3fcf8e" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.4 16.8l2.6 2.6 4.8-5" fill="none" stroke="#3fcf8e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h1>ReactiveVault Sentinel</h1>
+    </div>
     <div class="mode" id="modeBadge" role="status">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="#e9b450" stroke-width="1.5"/><path d="M8 4.6v4.1M8 10.9v.5" stroke="#e9b450" stroke-width="1.6" stroke-linecap="round"/></svg>
       <b>Simulator mode</b><span>offline and deterministic, zero network calls</span>
     </div>
   </header>
 
+  <section class="kpis" id="kpis" aria-label="Vault telemetry">
+    <div class="kpi" id="kpi-vault"><span class="k">Vault guard</span><span class="kx"><span class="dot"></span><b id="kpiVault">Guarded</b></span></div>
+    <div class="kpi" id="kpi-price"><span class="k">Last oracle price</span><span class="kx"><b id="kpiPrice">no ticks</b><small id="kpiPriceUnit"></small><span class="tag" id="kpiZone"></span></span></div>
+    <div class="kpi" id="kpi-exp"><span class="k">Vault exposure</span><span class="kx"><b id="kpiExp">100%</b><span class="meter" aria-hidden="true"><i id="kpiExpBar"></i></span></span></div>
+    <div class="kpi" id="kpi-exec"><span class="k">Guardrail executions</span><span class="kx"><b id="kpiExec">0</b><small id="kpiExecSplit">0 SL, 0 TP</small></span></div>
+  </section>
+
   <ul class="inv" id="invariants" aria-label="Contract invariants">
     <li id="inv-proxy"><span class="k">Callback proxy gate</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
     <li id="inv-rvm"><span class="k">RVM id binding</span><span class="v"><span class="dot"></span><span class="val">bound</span><i class="meta"></i></span></li>
-    <li id="inv-replay"><span class="k">Per asset replay and cooldown guard</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
-    <li id="inv-cool"><span class="k">Per asset callback cooldown</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
+    <li id="inv-replay"><span class="k">Replay guard</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
+    <li id="inv-cool"><span class="k">Callback cooldown</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
     <li id="inv-verify"><span class="k">Vault re-verification</span><span class="v"><span class="dot"></span><span class="val">armed</span><i class="meta"></i></span></li>
     <li id="inv-pause"><span class="k">Emergency pause</span><span class="v"><span class="dot"></span><span class="val">open</span><i class="meta"></i></span></li>
     <li id="inv-sub"><span class="k">Event subscription</span><span class="v"><span class="dot"></span><span class="val">active</span><i class="meta"></i></span></li>
@@ -298,7 +414,7 @@
 
     <section class="panel a-ctrl" aria-labelledby="ctrlTitle">
       <div class="ph"><h2 id="ctrlTitle">Simulation controls</h2></div>
-      <div class="ctl-price"><span class="lbl">Oracle price</span><span class="pill"><b id="sliderVal">2500.00</b> USD</span></div>
+      <div class="ctl-price"><label class="lbl" for="priceSlider">Oracle price</label><span class="pill" id="sliderPill"><b id="sliderVal">2500.00</b> USD<span class="ztag" id="sliderZone"></span></span></div>
       <div class="slider" id="sliderBox">
         <input type="range" id="priceSlider" min="500" max="4500" step="5" value="2500" aria-label="Oracle price in USD">
         <span class="tick sl" id="tickSL">SL 1800</span><span class="tick tp" id="tickTP">TP 3200</span>
@@ -314,8 +430,8 @@
       <div class="btns">
         <button id="btnArm">Arm guardrails</button>
         <button id="btnDisarm" class="warn">Disarm</button>
-        <button id="btnPause" class="danger">Pause vault</button>
-        <button id="btnPauseSent" class="warn">Pause sentinel</button>
+        <button id="btnPause" class="danger" aria-pressed="false">Pause vault</button>
+        <button id="btnPauseSent" class="warn" aria-pressed="false">Pause sentinel</button>
         <button id="btnForge" class="danger wide">Forge callback</button>
       </div>
     </section>
@@ -323,7 +439,7 @@
     <section class="panel a-insp" id="driftPanel" aria-labelledby="driftTitle">
       <div class="ph"><h2 id="driftTitle">Per asset lastSeq inspector</h2><span class="count">watch-all mode</span></div>
       <table id="driftTable">
-        <colgroup><col style="width:84px"><col style="width:52px"><col style="width:72px"><col style="width:58px"><col style="width:46px"><col><col style="width:168px"></colgroup>
+        <colgroup><col style="width:84px"><col style="width:52px"><col style="width:64px"><col style="width:58px"><col style="width:46px"><col><col style="width:186px"></colgroup>
         <thead><tr><th>Asset</th><th class="r">Feed seq</th><th class="r">Sentinel lastSeq</th><th class="r">Vault lastSeq</th><th class="r">Drift</th><th>Last verdict</th><th class="r">Actions</th></tr></thead>
         <tbody id="driftBody"></tbody>
       </table>
@@ -375,11 +491,11 @@
           <tbody id="execBody"></tbody>
         </table>
       </div>
-      <div class="empty" id="execEmpty">No guardrail executions yet. Breach stop-loss or take-profit to fire one.</div>
+      <div class="empty" id="execEmpty"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l6.5 2.5v5c0 4-2.8 7.1-6.5 8.3-3.7-1.2-6.5-4.3-6.5-8.3V5z" fill="none" stroke="#94a2b3" stroke-width="1.4" stroke-linejoin="round"/></svg><span>No guardrail executions yet. Breach stop-loss or take-profit to fire one.</span></div>
     </section>
 
     <section class="panel a-chart chart-box" aria-labelledby="chartTitle">
-      <div class="ph"><h2 id="chartTitle">Vault exposure</h2></div>
+      <div class="ph"><h2 id="chartTitle">Vault exposure</h2><span class="legend" aria-hidden="true"><span><i class="sl"></i>stop-loss</span><span><i class="tp"></i>take-profit</span></span></div>
       <svg id="equitySvg" role="img" aria-label="vault exposure over simulated events"></svg>
       <div class="stat" id="eqStats"></div>
     </section>
@@ -468,7 +584,7 @@
     node: [{ tone: "idle", verdict: "" }, { tone: "idle", verdict: "" }, { tone: "idle", verdict: "" }, { tone: "idle", verdict: "" }],
     edge: ["idle", "idle", "idle"], stub: "idle", timers: [] };
   var NODES = [
-    { title: "Origin Vault Oracle", sub: function () { return "OriginPriceFeed " + shortAddr(sim.config.originFeed); } },
+    { title: "Origin Vault Oracle", sub: function () { return "OriginPriceFeed"; } },
     { title: "Reactive Network", sub: function () { return "react() in ReactVM"; } },
     { title: "Callback Proxy", sub: function () { return shortAddr(sim.config.callbackProxy); } },
     { title: "Guardian Vault", sub: function () { return "GuardedVaultCallback"; } }
@@ -497,7 +613,7 @@
     var box = $("topoBox"), svg = $("topology");
     var W = Math.round(box.clientWidth);
     if (!W) return;
-    var layout = W >= 640 ? "h" : "v";
+    var layout = W >= 860 ? "h" : "v";
     if (topo.layout === layout && topo.width === W) return;
     topo.layout = layout; topo.width = W;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -507,8 +623,8 @@
     svg.appendChild(defs);
     var boxes = [], H;
     if (layout === "h") {
-      var gap = Math.min(120, Math.max(70, W * 0.085)), nw = (W - 3 * gap) / 4, ny = 50, nh = 70;
-      H = 192;
+      var gap = Math.min(120, Math.max(70, W * 0.085)), nw = (W - 3 * gap) / 4, ny = 40, nh = 70;
+      H = 182;
       for (var i = 0; i < 4; i++) boxes.push({ x: i * (nw + gap), y: ny, w: nw, h: nh });
       var b1 = boxes[0].x + nw + gap / 2, b2 = boxes[1].x + nw + gap / 2;
       svg.appendChild(el("rect", { "class": "band", x: -8, y: 0, width: b1 + 8, height: H, rx: 6 }));
@@ -522,25 +638,28 @@
         refs.edges.push(edge("M" + (A.x + A.w + 6) + " " + y + " L" + (B.x - 12) + " " + y, B.x - 4, y, "h"));
       }
       var P = boxes[2], sx = P.x + P.w - 34;
-      refs.stub = el("path", { "class": "stub", d: "M" + sx + " 12 L" + sx + " " + (ny - 2) });
+      refs.stub = el("path", { "class": "stub", d: "M" + sx + " 10 L" + sx + " " + (ny - 2) });
       svg.appendChild(refs.stub);
-      refs.stubLabel = el("text", { "class": "stub-label", x: sx - 8, y: 24, "text-anchor": "end" }, "forged sender");
+      refs.stubLabel = el("text", { "class": "stub-label", x: sx - 8, y: 22, "text-anchor": "end" }, "forged sender");
       svg.appendChild(refs.stubLabel);
     } else {
       var nh2 = 70, step = 152;
       H = 4 * step - 30;
       for (var j = 0; j < 4; j++) boxes.push({ x: 0, y: 8 + j * step, w: W, h: nh2 });
       for (var e2 = 0; e2 < 3; e2++) {
-        var A2 = boxes[e2], B2 = boxes[e2 + 1], x = 22;
+        var A2 = boxes[e2], B2 = boxes[e2 + 1], x = 25;
         refs.edges.push(edge("M" + x + " " + (A2.y + A2.h + 6) + " L" + x + " " + (B2.y - 12), x, B2.y - 4, "v"));
       }
     }
     for (var k = 0; k < 4; k++) {
       var bx = boxes[k];
       var g = el("g", { "class": "node" });
-      g.appendChild(el("rect", { x: bx.x, y: bx.y, width: bx.w, height: bx.h, rx: 8 }));
-      g.appendChild(el("text", { "class": "ttl", x: bx.x + 14, y: bx.y + 28 }, NODES[k].title));
-      var sub = el("text", { "class": "sub", x: bx.x + 14, y: bx.y + 50 }, fit(NODES[k].sub(), bx.w - 28));
+      g.appendChild(el("rect", { "class": "box", x: bx.x, y: bx.y, width: bx.w, height: bx.h, rx: 9 }));
+      g.appendChild(el("rect", { "class": "accent", x: bx.x, y: bx.y + 14, width: 3, height: bx.h - 28, rx: 1.5 }));
+      g.appendChild(el("circle", { "class": "idx", cx: bx.x + 25, cy: bx.y + 23, r: 10 }));
+      g.appendChild(el("text", { "class": "idx-t", x: bx.x + 25, y: bx.y + 27, "text-anchor": "middle" }, String(k + 1)));
+      g.appendChild(el("text", { "class": "ttl", x: bx.x + 43, y: bx.y + 29 }, NODES[k].title));
+      var sub = el("text", { "class": "sub", x: bx.x + 15, y: bx.y + 54 }, fit(NODES[k].sub(), bx.w - 30));
       g.appendChild(sub);
       if (layout === "v") {
         var chain = k === 0 ? "chain " + cfg.originChainId : k === 1 ? "Lasna 5318007" : "chain " + cfg.destinationChainId;
@@ -700,7 +819,8 @@
       var lastT = news[news.length - 1];
       var worst = news.filter(function (t) { return !t.ok; })[0];
       var pick = worst || lastT;
-      if (asset) lastVerdict[asset] = { tone: toneOf(pick), text: !pick.ok ? pick.detail.replace(/^rejected: /, "") : pick.label === "react" ? "evaluated, no breach" : pick.label };
+      // The row already names the asset, so drop the trailing "for 0x..." from the verdict.
+      if (asset) lastVerdict[asset] = { tone: toneOf(pick), text: (!pick.ok ? pick.detail.replace(/^rejected: /, "") : pick.label === "react" ? "evaluated, no breach" : pick.label).replace(" for " + asset, "") };
       pushTrace(news, "wall");
       routeTopology(news);
     }
@@ -750,6 +870,17 @@
     li.querySelector(".meta").textContent = meta || "";
   }
 
+  var ZONE_TAG = { "stop-loss": "SL breach", "take-profit": "TP breach", band: "in band" };
+  function setStats(rows) {
+    var box = $("eqStats");
+    while (box.firstChild) box.removeChild(box.firstChild);
+    rows.forEach(function (r) {
+      var d = document.createElement("div"), s = document.createElement("span"), b = document.createElement("b");
+      s.textContent = r[0]; b.textContent = r[1];
+      d.appendChild(s); d.appendChild(b); box.appendChild(d);
+    });
+  }
+
   function renderState() {
     var a = sim.config.watchedAsset;
     var seq = sim.origin.seq[a] || 0;
@@ -774,11 +905,29 @@
     $("d-rec").textContent = sim.dest.executionLog.length;
     $("d-pause").textContent = sim.dest.paused ? "yes" : "no";
     $("btnPause").textContent = sim.dest.paused ? "Unpause vault" : "Pause vault";
+    $("btnPause").setAttribute("aria-pressed", sim.dest.paused ? "true" : "false");
     $("btnPauseSent").textContent = sim.rn.subscriptionActive ? "Pause sentinel" : "Resume sentinel";
+    $("btnPauseSent").setAttribute("aria-pressed", sim.rn.subscriptionActive ? "false" : "true");
     var atRisk = Math.floor(sim.dest.equityWei * sim.dest.exposureBps / SentinelSim.BPS_DENOMINATOR);
-    $("eqStats").textContent = "records=" + sim.dest.executionLog.length +
-      "  equity=" + fmtWei(sim.dest.equityWei) + "  exposure=" + (sim.dest.exposureBps / 100).toFixed(0) + "%" +
-      "  at risk=" + fmtWei(atRisk);
+    var nSL = sim.dest.executionLog.filter(function (r) { return r.action === SentinelSim.ACTION_STOP_LOSS; }).length;
+    var nRec = sim.dest.executionLog.length;
+    setStats([["Equity wei", sim.dest.equityWei.toLocaleString("en-US")], ["At risk wei", atRisk.toLocaleString("en-US")]]);
+
+    // Vault telemetry band: the headline state a reviewer reads first.
+    var vt = sim.dest.paused ? ["bad", "Paused"] : !sim.dest.guard.armed ? ["warn", "Disarmed"]
+      : !sim.rn.subscriptionActive ? ["warn", "Sentinel halted"] : sim.dest.exposureBps === 0 ? ["sig", "Exited"] : ["ok", "Guarded"];
+    $("kpi-vault").className = "kpi t-" + vt[0];
+    $("kpiVault").textContent = vt[1];
+    $("kpi-price").className = "kpi" + (last ? "" : " idle");
+    $("kpiPrice").textContent = last ? fmtE8(last) : "no ticks";
+    $("kpiPriceUnit").textContent = last ? "USD" : "";
+    var zone = last ? sim.classifyPrice(last) : "";
+    $("kpiZone").className = "tag" + (zone === "stop-loss" ? " t-bad" : zone === "take-profit" ? " t-ok" : zone === "band" ? " t-sig" : "");
+    $("kpiZone").textContent = ZONE_TAG[zone] || "";
+    $("kpiExp").textContent = (sim.dest.exposureBps / 100).toFixed(0) + "%";
+    $("kpiExpBar").style.width = (sim.dest.exposureBps / 100) + "%";
+    $("kpiExec").textContent = nRec;
+    $("kpiExecSplit").textContent = nSL + " SL, " + (nRec - nSL) + " TP";
 
     // Invariant strip. Gate cells show the addresses they bind plus rejection counts from the trace;
     // cooldown, arming, pause and subscription are read live from engine state.
@@ -791,7 +940,7 @@
     else setInv("inv-cool", "ok", "ready", sim.config.cooldownSec + "s window");
     setInv("inv-verify", sim.dest.guard.armed ? "ok" : "warn", sim.dest.guard.armed ? "armed" : "disarmed",
       sim.dest.guard.stopLossE8 / 1e8 + " / " + sim.dest.guard.takeProfitE8 / 1e8);
-    setInv("inv-pause", sim.dest.paused ? "bad" : "ok", sim.dest.paused ? "paused" : "open", sim.dest.paused ? "callbacks rejected" : "");
+    setInv("inv-pause", sim.dest.paused ? "bad" : "ok", sim.dest.paused ? "paused" : "open", sim.dest.paused ? "rejecting" : "");
     setInv("inv-sub", sim.rn.subscriptionActive ? "ok" : "warn", sim.rn.subscriptionActive ? "active" : "halted", "PriceUpdated");
   }
 
@@ -804,11 +953,12 @@
       var r = log[tb.children.length], tr = document.createElement("tr");
       var sl = r.action === SentinelSim.ACTION_STOP_LOSS;
       var cells = [tb.children.length, sl ? "StopLoss" : "TakeProfit", r.asset, fmtE8(r.priceE8), r.seq,
-        (r.before / 100) + "% to " + (r.after / 100) + "%", r.moved.toLocaleString("en-US"), "+" + (r.t - T0.main) + "s"];
+        (r.before / 100) + "% \u2192 " + (r.after / 100) + "%", r.moved.toLocaleString("en-US"), "+" + (r.t - T0.main) + "s"];
       cells.forEach(function (v, i) {
-        var td = document.createElement("td"); td.textContent = v;
+        var td = document.createElement("td");
+        if (i === 1) { var chip = document.createElement("span"); chip.className = "chip " + (sl ? "sl" : "tp"); chip.textContent = v; td.appendChild(chip); }
+        else td.textContent = v;
         if (i !== 1 && i !== 2) td.className = "r";
-        if (i === 1) td.style.color = sl ? "var(--bad)" : "var(--ok)";
         tr.appendChild(td);
       });
       tb.appendChild(tr);
@@ -818,16 +968,20 @@
   function renderCurve() {
     var svg = $("equitySvg");
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    var W = Math.max(240, Math.round(svg.parentNode.clientWidth - 32)), H = 168, L = 44, R = 10, T = 12, B = 24;
+    var W = Math.max(240, Math.round(svg.parentNode.clientWidth - 36)), H = 176, L = 44, R = 10, T = 12, B = 26;
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     var pts = sim.equityCurve();
+    var defs = el("defs", {}), grad = el("linearGradient", { id: "expFill", x1: 0, y1: 0, x2: 0, y2: 1 });
+    grad.appendChild(el("stop", { offset: "0", "stop-color": "#8cb6ff", "stop-opacity": ".22" }));
+    grad.appendChild(el("stop", { offset: "1", "stop-color": "#8cb6ff", "stop-opacity": "0" }));
+    defs.appendChild(grad); svg.appendChild(defs);
     [0, 50, 100].forEach(function (pct) {
       var y = T + (H - T - B) * (1 - pct / 100);
-      svg.appendChild(el("line", { x1: L, y1: y, x2: W - R, y2: y, stroke: "#222c39", "stroke-width": 1 }));
-      svg.appendChild(el("text", { x: L - 8, y: y + 4, fill: "#93a1b2", "font-size": 12, "font-family": "Plex Mono, monospace", "text-anchor": "end" }, pct + "%"));
+      svg.appendChild(el("line", { "class": "grid", x1: L, y1: y, x2: W - R, y2: y }));
+      svg.appendChild(el("text", { "class": "axis", x: L - 8, y: y + 4, "text-anchor": "end" }, pct + "%"));
     });
     if (pts.length < 2) {
-      svg.appendChild(el("text", { x: L + 8, y: H / 2, fill: "#93a1b2", "font-size": 12, "font-family": "Plex Sans, sans-serif" }, "Exposure appears after the first tick"));
+      svg.appendChild(el("text", { "class": "hint", x: L + 10, y: (H - B + T) / 2 + 4 }, "Exposure appears after the first tick"));
       return;
     }
     var xs = function (j) { return L + (W - L - R) * j / (pts.length - 1); };
@@ -839,15 +993,14 @@
       else d += " L" + x.toFixed(1) + " " + ys(pts[j - 1].exposureBps).toFixed(1) + " L" + x.toFixed(1) + " " + y.toFixed(1);
     }
     area = d + " L" + xs(pts.length - 1).toFixed(1) + " " + ys(0) + " L" + L + " " + ys(0) + " Z";
-    svg.appendChild(el("path", { d: area, fill: "rgba(140,182,255,.08)" }));
-    svg.appendChild(el("path", { d: d, fill: "none", stroke: "#8cb6ff", "stroke-width": 2, "stroke-linejoin": "round" }));
+    svg.appendChild(el("path", { "class": "area", d: area }));
+    svg.appendChild(el("path", { "class": "line", d: d }));
     for (var c = 0; c < pts.length; c++) {
       var p = pts[c];
       var rec = p.event === "tick" && sim.dest.executionLog.filter(function (r) { return r.t === p.t; })[0];
-      if (rec) svg.appendChild(el("circle", { cx: xs(c), cy: ys(p.exposureBps), r: 5,
-        fill: rec.action === SentinelSim.ACTION_STOP_LOSS ? "#f47b7b" : "#3fcf8e", stroke: "#0d1117", "stroke-width": 2 }));
+      if (rec) svg.appendChild(el("circle", { "class": "mk " + (rec.action === SentinelSim.ACTION_STOP_LOSS ? "sl" : "tp"), cx: xs(c), cy: ys(p.exposureBps), r: 5 }));
     }
-    svg.appendChild(el("text", { x: W - R, y: H - 6, fill: "#93a1b2", "font-size": 12, "font-family": "Plex Mono, monospace", "text-anchor": "end" }, pts.length + " events"));
+    svg.appendChild(el("text", { "class": "axis", x: W - R, y: H - 6, "text-anchor": "end" }, pts.length + " events"));
   }
 
   function paintSlider() {
@@ -869,7 +1022,17 @@
     };
   }
 
-  $("priceSlider").addEventListener("input", function () { $("sliderVal").textContent = Number(this.value).toFixed(2); });
+  // Live readout of what Emit tick would do at the slider price (same rule as react()).
+  function paintZone() {
+    var s = $("priceSlider"), v = Number(s.value), zone = sim.classifyPrice(Math.round(v * 1e8));
+    $("sliderVal").textContent = v.toFixed(2);
+    $("sliderPill").className = "pill" + (zone === "band" ? "" : " z-" + zone);
+    s.className = zone === "band" ? "" : "z-" + zone;
+    $("sliderZone").textContent = zone === "stop-loss" ? "SL" : zone === "take-profit" ? "TP" : "";
+    s.setAttribute("aria-valuetext", v.toFixed(2) + " USD, " + (zone === "stop-loss" ? "breaches stop-loss" : zone === "take-profit" ? "breaches take-profit" : "inside the guardrail band"));
+  }
+
+  $("priceSlider").addEventListener("input", paintZone);
   $("btnEmit").addEventListener("click", after(function () {
     var p = Math.round(Number($("priceSlider").value) * 1e8);
     sim.emitTick(p); sim.origin.latest[sim.config.watchedAsset] = p;
@@ -894,6 +1057,7 @@
 
   buildInspector();
   paintSlider();
+  paintZone();
   buildTopology();
   var first = sim.trace.slice(0); seen = sim.trace.length;
   pushTrace(first, "main");
