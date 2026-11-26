@@ -372,10 +372,27 @@
     .chip::before { display: none; }
   }
   @media print {
-    body { background: #fff; color: #111; }
+    :root {
+      color-scheme: light;
+      --bg:#fff; --surface:#fff; --surface-2:#fff; --surface-3:#f4f4f4;
+      --ink:#111; --ink-2:#333; --dim:#555; --line:#999; --line-strong:#666; --lift:none;
+    }
+    *, *::before, *::after { animation:none !important; transition:none !important; box-shadow:none !important; text-shadow:none !important; }
+    html, body { background:#fff !important; color:#111 !important; overflow:visible !important; }
     .a-ctrl, .a-insp .acts, button, input, select { display: none !important; }
-    .panel, .kpi, .inv li, .trace-box, pre { box-shadow: none !important; break-inside: avoid; }
-    .trace-box, .table-wrap, pre { overflow: visible !important; max-height: none !important; }
+    .wrap { max-width:none !important; padding:0 !important; }
+    .desk, .kpis, .inv, .flow { display:block !important; }
+    .panel, .kpi, .inv li, .card, .trace-box, pre {
+      background:#fff !important; color:#111 !important; border-color:#777 !important;
+      box-shadow: none !important; break-inside: avoid;
+    }
+    .panel, .card, .kpi { margin:0 0 4mm !important; }
+    .trace-box { min-height:0 !important; }
+    #trace { position:static !important; overflow:visible !important; }
+    .trace-box, .table-wrap, pre, .topo-box { overflow: visible !important; max-height: none !important; height:auto !important; }
+    th, td { white-space:normal !important; overflow-wrap:anywhere !important; }
+    pre, code { white-space:pre-wrap !important; overflow-wrap:anywhere !important; }
+    svg { max-width:100% !important; height:auto !important; }
     a { color: inherit; text-decoration: none; }
   }
   @media (prefers-reduced-motion: reduce) {
