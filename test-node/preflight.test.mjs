@@ -246,3 +246,11 @@ test("deployCommands supports independent origin and destination chains", () => 
   assert.match(cmds, /deployDestination\(\)" --rpc-url \$BASE_SEPOLIA_RPC/);
   assert.match(cmds, /publishTick\(\)" --rpc-url \$UNICHAIN_SEPOLIA_RPC/);
 });
+
+test("simulator evidence surfaces have print cleanup while controls stay out of print", async () => {
+  const fs = await import("node:fs");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /@media print\s*\{/);
+  assert.match(html, /@media print\s*\{[\s\S]*button, input, select/);
+  assert.match(html, /@media print\s*\{[\s\S]*overflow:\s*visible/);
+});

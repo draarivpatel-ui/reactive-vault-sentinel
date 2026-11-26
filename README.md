@@ -83,7 +83,7 @@ cp .env.example .env # fill in a TESTNET-ONLY key (see warnings below)
 
 ```bash
 forge test -vv       # 125 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
-npm test             # 75 Node tests: preflight + simulator state machine
+npm test             # 76 Node tests: preflight + simulator state machine
 node scripts/cdp-audit.mjs   # headless Chrome audit: 4 viewports + screenshots
 ```
 
