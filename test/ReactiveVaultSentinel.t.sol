@@ -12,6 +12,8 @@ contract ReactiveVaultSentinelTest is Test {
     uint256 constant REACTIVE_IGNORE = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad;
     bytes32 constant CALLBACK_SIG = keccak256("Callback(uint256,address,uint64,bytes)");
 
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+
     address owner = makeAddr("owner");
     address feed = makeAddr("feed");
     address vault = makeAddr("vault");
@@ -502,6 +504,35 @@ contract ReactiveVaultSentinelTest is Test {
         wild.react(_logAsset(asset, 1000e8, 1, ORIGIN, feed));
         wild.react(_logAsset(asset, 900e8, 2, ORIGIN, feed));
         assertEq(_callbackCount(), 1);
+    }
+
+    function test_rnModePauseAndResumeKeepFixedAssetTopic() public {
+        (ReactiveVaultSentinel s, MockSystemContract svc) = _deployRnMode();
+        vm.prank(owner);
+        s.pause();
+        assertEq(svc.lastTopic1(), uint256(uint160(asset)));
+        vm.prank(owner);
+        s.resume();
+        assertEq(svc.lastTopic1(), uint256(uint160(asset)));
+    }
+
+    function test_transferOwnershipEmitsEvent() public {
+        (ReactiveVaultSentinel s,) = _deployRnMode();
+        address n = makeAddr("evented-owner");
+        vm.prank(owner);
+        vm.expectEmit(true, true, false, true, address(s));
+        emit OwnershipTransferred(owner, n);
+        s.transferOwnership(n);
+    }
+
+    function test_maxCooldownSuppressesWithoutArithmeticOverflow() public {
+        ReactiveVaultSentinel maxCool = _deploy(asset, SL, TP, type(uint256).max);
+        vm.recordLogs();
+        maxCool.react(_log(1000e8, 1));
+        assertEq(_callbackCount(), 1);
+        vm.recordLogs();
+        maxCool.react(_log(900e8, 2));
+        assertEq(_callbackCount(), 0);
     }
 
 }

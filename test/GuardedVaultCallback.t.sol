@@ -370,4 +370,15 @@ contract GuardedVaultCallbackTest is Test {
         vault.armGuardrail(1800e8, 1800e8);
     }
 
+    function test_receiveRejectsPlainTransferWhenPaused() public {
+        vm.prank(deployer);
+        vault.pause();
+        vm.deal(stranger, 0.1 ether);
+        vm.prank(stranger);
+        (bool ok, bytes memory data) = address(vault).call{value: 0.1 ether}("");
+        assertFalse(ok);
+        assertEq(bytes4(data), GuardedVaultCallback.VaultPaused.selector);
+        assertEq(vault.equityWei(), 1 ether);
+    }
+
 }

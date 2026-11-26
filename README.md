@@ -82,8 +82,8 @@ cp .env.example .env # fill in a TESTNET-ONLY key (see warnings below)
 ## Tests and audits
 
 ```bash
-forge test -vv       # 125 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
-npm test             # 81 Node tests: preflight + simulator state machine
+forge test -vv       # 130 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
+npm test             # 86 Node tests: preflight + simulator state machine
 node scripts/cdp-audit.mjs   # headless Chrome audit: 4 viewports + screenshots
 ```
 
@@ -115,8 +115,8 @@ src/                     the three contracts
 script/DeploySentinel.s.sol   per-purpose forge deploy functions
 scripts/reactive-preflight.mjs   env + RPC + tooling preflight
 scripts/cdp-audit.mjs      headless Chrome CDP audit
-test/                    125-test Foundry suite
-test-node/               81-test Node suite (node:test, zero deps)
+test/                    130-test Foundry suite
+test-node/               86-test Node suite (node:test, zero deps)
 web/simulator.js         shared simulator state machine (UMD)
 web/fonts/               self-hosted IBM Plex (SIL OFL 1.1)
 index.html               interactive cross-chain simulator

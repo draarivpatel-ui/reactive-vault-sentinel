@@ -92,6 +92,7 @@
     }
 
     sim.deposit = function (wei) {
+      if (sim.dest.paused) return stage("dest", false, "deposit", "rejected: vault paused");
       if (!(wei > 0)) return stage("dest", false, "deposit", "zero amount rejected");
       sim.dest.equityWei += wei;
       return stage("dest", true, "deposit", "+" + wei + " wei, equity=" + sim.dest.equityWei);
@@ -196,8 +197,10 @@
       else if (sim.config.takeProfitE8 > 0 && d.priceE8 >= sim.config.takeProfitE8) action = ACTION_TAKE_PROFIT;
       if (action === 0) return stage("reactive", true, "react", "no guardrail breached, no callback");
       var lastFire = sim.rvm.lastFiredAt[asset] || 0;
-      if (lastFire !== 0 && sim.now < lastFire + sim.config.cooldownSec) {
-        return stage("reactive", false, "react", "cooldown active for " + asset + ", callback suppressed");
+      if (lastFire !== 0) {
+        if (sim.now < lastFire || sim.now - lastFire < sim.config.cooldownSec) {
+          return stage("reactive", false, "react", "cooldown active for " + asset + ", callback suppressed");
+        }
       }
       sim.rvm.lastFiredAt[asset] = sim.now;
       var payload = { fn: "executeGuardrail(address,uint8,address,uint256,uint256)", action: action, asset: asset, priceE8: d.priceE8, seq: d.seq };

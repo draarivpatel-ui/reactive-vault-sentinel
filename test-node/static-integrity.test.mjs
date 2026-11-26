@@ -181,3 +181,8 @@ test('static integrity: print and keyboard focus stylesheets exist', () => {
   assert.match(css, /@media[^{}]*\bprint\b/i);
   assert.ok(css.includes(':focus-visible'), ':focus-visible rule missing');
 });
+
+
+test('static integrity: runtime HTML never parses string-built markup', () => {
+  assert.equal(/\binnerHTML\s*=/.test(HTML), false);
+});

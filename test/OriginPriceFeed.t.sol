@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
+import {stdError} from "forge-std/StdError.sol";
 import {OriginPriceFeed} from "../src/OriginPriceFeed.sol";
 
 contract OriginPriceFeedTest is Test {
@@ -159,4 +160,12 @@ contract OriginPriceFeedTest is Test {
         vm.stopPrank();
         assertEq(feed.latestSeq(asset), n);
     }
+    function test_sequenceOverflowRevertsInsteadOfWrappingToReplayableZero() public {
+        bytes32 slot = keccak256(abi.encode(uint256(uint160(asset)), uint256(3)));
+        vm.store(address(feed), slot, bytes32(type(uint256).max));
+        vm.expectRevert(stdError.arithmeticError);
+        vm.prank(owner);
+        feed.publishPrice(asset, 1);
+    }
+
 }

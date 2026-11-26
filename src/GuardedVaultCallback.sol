@@ -192,7 +192,7 @@ contract GuardedVaultCallback is AbstractCallback {
         emit GuardDisarmed();
     }
 
-    /// @notice Emergency pause: blocks guardrail execution. Owner only.
+    /// @notice Emergency pause: blocks guardrail execution and deposits. Owner only.
     function pause() external onlyOwner {
         paused = true;
         emit EmergencyPaused(msg.sender, block.timestamp);
@@ -213,7 +213,7 @@ contract GuardedVaultCallback is AbstractCallback {
 
     /// @notice Plain native transfers are credited as vault deposits too, so
     ///         equity accounting can never drift from the real balance.
-    receive() external payable override {
+    receive() external payable override whenNotPaused {
         if (msg.value != 0) {
             equityWei += msg.value;
             emit Deposited(msg.sender, msg.value, equityWei);

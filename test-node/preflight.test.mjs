@@ -207,6 +207,7 @@ test("main never prints the private key value", async () => {
   const out = lines.join("\n");
   assert.ok(!out.includes(FAKE_KEY), "private key value leaked into output");
   assert.match(out, /PRIVATE_KEY: <set>/);
+  (await import("node:fs")).rmSync(dir, { recursive: true, force: true });
 });
 
 test("main offline reports pass only when env and tools are good", async () => {
@@ -224,6 +225,7 @@ test("main offline reports pass only when env and tools are good", async () => {
   });
   assert.equal(fails, 0);
   assert.match(lines.join("\n"), /PREFLIGHT PASS/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 
@@ -253,4 +255,17 @@ test("simulator evidence surfaces have print cleanup while controls stay out of 
   assert.match(html, /@media print\s*\{/);
   assert.match(html, /@media print\s*\{[\s\S]*button, input, select/);
   assert.match(html, /@media print\s*\{[\s\S]*overflow:\s*visible/);
+});
+
+
+test("deployCommands uses a concrete below-stop tick instead of shell env arithmetic", () => {
+  const joined = deployCommands(GOOD_ENV).join("\n");
+  assert.match(joined, /TICK_PRICE_E8=179999999999 forge script/);
+  assert.equal(joined.includes("$((STOP_LOSS_E8"), false);
+});
+
+test("validateEnv rejects malformed cooldown input before forge does", () => {
+  const res = validateEnv({ ...GOOD_ENV, COOLDOWN_SEC: "60 seconds" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /COOLDOWN_SEC/.test(p)));
 });

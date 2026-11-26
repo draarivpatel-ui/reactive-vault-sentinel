@@ -41,6 +41,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
     event GuardrailFired(
         address indexed asset, uint8 indexed action, uint256 priceE8, uint256 seq, uint64 gasLimit
     );
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     error NotOwner();
     error ZeroAddress();
@@ -155,7 +156,13 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
         // block count (Base Sepolia produces 200ms blocks). Before the first
         // fire for an asset there is no cooldown to enforce.
         uint256 lastForAsset = lastFiredAt[asset];
-        if (lastForAsset != 0 && block.timestamp < lastForAsset + cooldownSec) return;
+        if (lastForAsset != 0) {
+            // Compare by subtraction rather than addition: a huge configured
+            // cooldown must suppress callbacks, not overflow the addition and
+            // make the whole react() call revert. A backwards clock fails closed.
+            if (block.timestamp < lastForAsset) return;
+            if (block.timestamp - lastForAsset < cooldownSec) return;
+        }
         lastFiredAt[asset] = block.timestamp;
 
         // The first address argument is a placeholder: the destination
@@ -181,7 +188,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
             originChainId,
             originFeed,
             PRICE_UPDATED_TOPIC_0,
-            REACTIVE_IGNORE,
+            assetTopic(),
             REACTIVE_IGNORE,
             REACTIVE_IGNORE
         );
@@ -194,7 +201,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
             originChainId,
             originFeed,
             PRICE_UPDATED_TOPIC_0,
-            REACTIVE_IGNORE,
+            assetTopic(),
             REACTIVE_IGNORE,
             REACTIVE_IGNORE
         );
@@ -204,6 +211,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
     /// @notice Transfer sentinel ownership. Owner only, RN copy.
     function transferOwnership(address newOwner) external rnOnly onlyOwner {
         if (newOwner == address(0)) revert ZeroAddress();
+        emit OwnershipTransferred(owner, newOwner);
         owner = newOwner;
     }
 }

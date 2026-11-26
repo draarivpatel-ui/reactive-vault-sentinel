@@ -52,9 +52,8 @@ contract OriginPriceFeed {
     function publishPrice(address asset, uint256 priceE8) external onlyPublisher returns (uint256 seq) {
         if (asset == address(0)) revert ZeroAddress();
         if (priceE8 == 0) revert ZeroPrice();
-        unchecked {
-            seq = ++latestSeq[asset];
-        }
+        seq = latestSeq[asset] + 1;
+        latestSeq[asset] = seq;
         latestPriceE8[asset] = priceE8;
         emit PriceUpdated(asset, priceE8, block.timestamp, seq);
     }

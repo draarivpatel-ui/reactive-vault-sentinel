@@ -92,7 +92,7 @@ export function validateEnv(env) {
       problems.push(`CALLBACK_PROXY does not match the documented proxy for chain ${destId}`);
     }
   }
-  for (const k of ["STOP_LOSS_E8", "TAKE_PROFIT_E8"]) {
+  for (const k of ["STOP_LOSS_E8", "TAKE_PROFIT_E8", "COOLDOWN_SEC"]) {
     if (env[k] && !/^[0-9]+$/.test(env[k])) problems.push(`${k}: not an integer`);
   }
   if (env.STOP_LOSS_E8 && env.TAKE_PROFIT_E8 && /^\d+$/.test(env.STOP_LOSS_E8) && /^\d+$/.test(env.TAKE_PROFIT_E8)) {
@@ -126,6 +126,9 @@ export function deployCommands(env) {
   const rpcVar = (id) => id === 1301 ? "$UNICHAIN_SEPOLIA_RPC" : "$BASE_SEPOLIA_RPC";
   const destRpcVar = rpcVar(dest);
   const originRpcVar = rpcVar(origin);
+  const tickPrice = /^\d+$/.test(env.STOP_LOSS_E8 || "") && BigInt(env.STOP_LOSS_E8) > 1n
+    ? (BigInt(env.STOP_LOSS_E8) - 1n).toString()
+    : "<TICK_PRICE_E8>";
   return [
     `# Step 1 - origin feed on chain ${origin}, guarded vault on chain ${dest}`,
     `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployOrigin()" --rpc-url ${originRpcVar} --broadcast -vvv`,
@@ -135,7 +138,7 @@ export function deployCommands(env) {
     `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url $LASNA_RPC --broadcast -vvv`,
     `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "armDestination()" --rpc-url ${destRpcVar} --broadcast -vvv`,
     `# Step 3 - trigger a breach and verify the full loop`,
-    `TICK_PRICE_E8=$((STOP_LOSS_E8 - 100000000)) forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpcVar} --broadcast -vvv`,
+    `TICK_PRICE_E8=${tickPrice} forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpcVar} --broadcast -vvv`,
     `cast logs --rpc-url $LASNA_RPC --address <SENTINEL> "GuardrailFired(address,uint8,uint256,uint256,uint64)"`,
     `cast call --rpc-url ${destRpcVar} <VAULT_CALLBACK> "recordCount()(uint256)"`,
   ];

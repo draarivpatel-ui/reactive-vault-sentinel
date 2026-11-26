@@ -427,3 +427,21 @@ test("classifyPrice agrees with the action react() fires across the slider range
     else assert.equal(rec.action, zone === "stop-loss" ? ACTION_STOP_LOSS : ACTION_TAKE_PROFIT, `action at ${usd}`);
   }
 });
+
+
+test("paused vault rejects deposits exactly like the contract receive path", () => {
+  const sim = createSimulator(CFG);
+  sim.pauseVault();
+  const before = sim.dest.equityWei;
+  assert.equal(sim.deposit(1000), false);
+  assert.equal(sim.dest.equityWei, before);
+  assert.match(sim.trace.at(-1).detail, /vault paused/);
+});
+
+test("huge cooldown suppresses without addition overflow semantics", () => {
+  const sim = createSimulator({ ...CFG, cooldownSec: Number.MAX_SAFE_INTEGER });
+  sim.emitTick(1700e8, { dt: 1 });
+  sim.emitTick(1600e8, { dt: 10 });
+  assert.equal(sim.dest.executionLog.length, 1);
+  assert.ok(sim.trace.some((t) => /cooldown active/.test(t.detail)));
+});
