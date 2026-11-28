@@ -484,7 +484,7 @@
       </div>
       <div class="card" id="card-reactive">
         <div class="hdr"><span class="name">ReactiveVaultSentinel</span><span class="chain">Lasna 5318007</span></div>
-        <div class="sub">react(LogRecord) in ReactVM</div>
+        <div class="sub">legacy reactive-lib react(LogRecord) path</div>
         <div class="kv"><span>subscription</span><b id="r-sub">active</b></div>
         <div class="kv"><span>stop-loss</span><b id="r-sl">-</b></div>
         <div class="kv"><span>take-profit</span><b id="r-tp">-</b></div>
@@ -610,7 +610,7 @@
     edge: ["idle", "idle", "idle"], stub: "idle", timers: [] };
   var NODES = [
     { title: "Origin Vault Oracle", sub: function () { return "OriginPriceFeed"; } },
-    { title: "Reactive Network", sub: function () { return "react() in ReactVM"; } },
+    { title: "Reactive Network", sub: function () { return "legacy reactive-lib react() path"; } },
     { title: "Callback Proxy", sub: function () { return shortAddr(sim.config.callbackProxy); } },
     { title: "Guardian Vault", sub: function () { return "GuardedVaultCallback"; } }
   ];

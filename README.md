@@ -1,6 +1,8 @@
 # ReactiveVault Sentinel
 
-Autonomous cross-chain stop-loss and take-profit guardrail for a native-ETH vault, built on Reactive Network. No bots, no cron, no keepers: the network itself delivers every origin price event to the sentinel, and the sentinel fires a callback to the destination vault only when an armed threshold is breached. When a guardrail executes, the vault moves ETH out of its exposed balance into the configured `safeReserve` address. This is native-ETH transfer de-risking only, not a DEX swap or a claim of a completed live testnet deployment.
+Autonomous cross-chain stop-loss and take-profit guardrail for a native-ETH vault, built on Reactive Network. Event delivery needs no off-chain bot, cron job, or keeper: the Reactive Network delivers every subscribed origin price event to the sentinel, and the sentinel fires a callback to the destination vault only when an armed threshold is breached. The demo origin feed is publisher-controlled so breaches can be triggered on demand; a production deployment would subscribe to a live price source. When a guardrail executes, the vault moves ETH out of its exposed balance into the configured `safeReserve` address. This is native-ETH transfer de-risking only, not a DEX swap or a claim of a completed live testnet deployment.
+
+**Live simulator:** https://aariv.xyz/reactive-vault-sentinel/
 
 Built for the Reactive Omni Buildathon, "Set It and Forget It" track: arm it once, walk away, and the contracts guard the position.
 
@@ -42,13 +44,15 @@ Destination chain callback proxy
 
 Defense in depth: the sentinel filters and fires; the vault independently re-verifies authenticity (proxy + RVM ID), arming state, replay and the actual price breach before executing. The sentinel proposes, the vault disposes.
 
+Implementation note: this build uses the legacy RN/ReactVM subscription model exposed by `reactive-lib` v0.2.0. Current Reactive documentation also covers the newer `reactive-lib-omni` path; the smoke run in `DEMO.md` is the delivery check for this legacy build.
+
 ## Economic execution and accounting
 
 `safeReserve` defaults to the vault deployer so the existing deploy flow works without another constructor argument. The owner can point future protected transfers at a different nonzero address with `setSafeReserve`; the vault itself is rejected as its own reserve. Rotating the reserve does not move funds already protected at an earlier reserve.
 
 Inside `GuardedVaultCallback`, `equityWei` is the exposed ETH still held by the vault contract and `protectedWei` is the cumulative amount this vault has moved into reserve. `exposureBps` is the exposed share of `equityWei + protectedWei`. A stop-loss moves all exposed ETH to `safeReserve`; a take-profit moves half of the exposed ETH, rounding in favor of protection. `protectedWei` is vault-attributable accounting, not a claim about unrelated funds already present at an external reserve address.
 
-Callback proxy `pay()` calls and `coverDebt()` settlements are operational fee outflows. reactive-lib v0.2.0 does not mark its inherited payment functions `virtual`, so the vault implements the same payer surface directly. Both routes share the vault reentrancy lock, debit the amount from `equityWei` before transfer, accumulate `callbackFeesWei`, and keep `equityWei <= address(this).balance` as the strict backing invariant. ETH forced into the contract outside `deposit()` and `receive()` is not silently exposed: it stays outside `equityWei` and outside guardrail transfers until the owner explicitly calls `syncEquity()`.
+Callback fees are prepaid to the destination chain callback proxy reserve with `depositTo(vault)` before the first tick. The runbook checks `reserves(vault)` before execution and `debt(vault)` afterward. This prepaid reserve is required because the vault's custom ledgered `pay()` path exceeds the live proxy's 50,000 gas callback-payment budget. The vault still implements `pay()` and `coverDebt()` as a compatibility surface. Both routes share the vault reentrancy lock, debit the amount from `equityWei` before transfer, accumulate `callbackFeesWei`, and keep `equityWei <= address(this).balance` as the strict backing invariant. ETH forced into the contract outside `deposit()` and `receive()` is not silently exposed: it stays outside `equityWei` and outside guardrail transfers until the owner explicitly calls `syncEquity()`.
 
 This implementation does not swap through a DEX and does not claim a live testnet deployment. The live deployment evidence still waits for funded testnet keys, as `DEMO.md` states.
 
@@ -60,7 +64,7 @@ This implementation does not swap through a DEX and does not claim a live testne
 | `ReactiveVaultSentinel` | Reactive Network (Lasna 5318007) | `src/ReactiveVaultSentinel.sol` |
 | `GuardedVaultCallback` | destination | `src/GuardedVaultCallback.sol` |
 
-Live-verified network constants (checked 2026-11-23 against `docs.reactive.network/origins-and-destinations` and live RPC `eth_chainId`):
+Live-verified network constants (checked 2026-11-23 against `dev.reactive.network/origins-and-destinations` and live RPC `eth_chainId`):
 
 | Network | Chain ID | Callback proxy | RPC |
 | --- | --- | --- | --- |
@@ -68,7 +72,11 @@ Live-verified network constants (checked 2026-11-23 against `docs.reactive.netwo
 | Base Sepolia | 84532 | `0x476F44b11F5C942c58f4c8E3d0300E5710743585` | `https://sepolia.base.org` |
 | Unichain Sepolia | 1301 | `0x775c9B990ADe401060B78D0e98684eEf8d2466C1` | `https://sepolia.unichain.org` |
 
-Dependency: [`reactive-lib`](https://github.com/Reactive-Network/reactive-lib) v0.2.0 (the same library the official `reactive-smart-contract-demos` use) plus `forge-std` for tests. Both are git submodules under `lib/`.
+Dependency: [`reactive-lib`](https://github.com/Reactive-Network/reactive-lib) v0.2.0, using the legacy subscription path, plus `forge-std` for tests. The official `reactive-smart-contract-demos` pin `reactive-lib` v0.1.1, and current Reactive documentation also covers `reactive-lib-omni`. Both dependencies are git submodules under `lib/`.
+
+## How this differs from the official Uniswap V2 stop-loss demo
+
+The official Reactive demo reacts to a price event and swaps through Uniswap V2. This entry moves native ETH from exposed vault equity to a safe reserve instead of swapping. It adds vault-side re-verification of the proxy, RVM ID, armed state, replay and price breach; per-asset replay and cooldown state; network-level subscription pause and resume; explicit safe-reserve and callback-fee accounting; and an offline simulator that mirrors the state machine. The official demo is a DEX order example, while this entry is a vault guardrail with a second enforcement layer on the destination chain.
 
 ## Interactive simulator
 
@@ -107,7 +115,22 @@ Preflight probes all three RPCs, checks Foundry, and validates `.env` without ev
 node scripts/reactive-preflight.mjs
 ```
 
-Then the exact commands it prints, in order: origin feed + guarded vault on the destination chain, sentinel on Lasna, arm the vault, then `publishTick()` at a breaching price to trigger the full loop. Full checklist in `DEMO.md`.
+Then the exact commands it prints, in order: origin feed + guarded vault on the destination chain, the vault fee-reserve prefund, a Lasna sentinel dry run without `--broadcast` to verify the creation value, the sentinel broadcast, arming, the take-profit tick, debt checks on both chains, the cooldown wait, then the stop-loss tick and final debt checks. Full checklist in `DEMO.md`.
+
+### Funding and fee-reserve order
+
+`.env.example` sets `FUND_WEI=1000000000000000` (0.001 ETH) as Base Sepolia vault equity so the reserve transfer is measurable. That value is not the Lasna sentinel execution budget. Override it inline only for `deployReactive()` on Lasna:
+
+```bash
+# dry run first, without --broadcast
+FUND_WEI=200000000000000000 forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url https://lasna-rpc.rnk.dev -vvv
+# confirm the simulated sentinel creation value is 200000000000000000 wei (0.2 lREACT), then broadcast
+FUND_WEI=200000000000000000 forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url https://lasna-rpc.rnk.dev --broadcast -vvv
+```
+
+That sends 0.2 lREACT with sentinel creation. Do not broadcast until the dry-run trace shows that exact creation value. After each tick, check both debts: the sentinel's `debt(address)` on the legacy system contract `0x0000000000000000000000000000000000fffFfF` and the vault's `debt(address)` through the destination callback proxy. Both should remain zero.
+
+Before the first tick, prefund the vault's callback proxy reserve on Base Sepolia with `depositTo(vault)` (for example 0.0005 ETH), then check `reserves(vault)` before execution and `debt(vault)` afterward. The reserve is prepaid because the custom ledgered `pay()` path exceeds the live 50,000 gas callback-payment budget.
 
 ### Important deploy note
 

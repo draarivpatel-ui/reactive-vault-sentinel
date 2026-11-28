@@ -96,9 +96,13 @@ export function validateEnv(env) {
   for (const k of ["STOP_LOSS_E8", "TAKE_PROFIT_E8", "COOLDOWN_SEC"]) {
     if (env[k] && !/^[0-9]+$/.test(env[k])) problems.push(`${k}: not an integer`);
   }
-  if (env.STOP_LOSS_E8 && env.TAKE_PROFIT_E8 && /^\d+$/.test(env.STOP_LOSS_E8) && /^\d+$/.test(env.TAKE_PROFIT_E8)) {
-    if (BigInt(env.STOP_LOSS_E8) >= BigInt(env.TAKE_PROFIT_E8)) {
-      problems.push("STOP_LOSS_E8 must be below TAKE_PROFIT_E8 when both are set");
+  if (/^\d+$/.test(env.STOP_LOSS_E8 || "") && /^\d+$/.test(env.TAKE_PROFIT_E8 || "")) {
+    const stopLoss = BigInt(env.STOP_LOSS_E8);
+    const takeProfit = BigInt(env.TAKE_PROFIT_E8);
+    if (stopLoss === 0n && takeProfit === 0n) {
+      problems.push("STOP_LOSS_E8 and TAKE_PROFIT_E8 cannot both be 0; at least one guardrail leg must stay enabled");
+    } else if (stopLoss !== 0n && takeProfit !== 0n && stopLoss >= takeProfit) {
+      problems.push("STOP_LOSS_E8 must be below TAKE_PROFIT_E8 when both guardrail legs are enabled");
     }
   }
   if (env.PRIVATE_KEY && !looksPlaceholder(env.PRIVATE_KEY)) {
@@ -128,22 +132,71 @@ export function deployCommands(env) {
   const destRpc = rpcUrl(dest);
   const originRpc = rpcUrl(origin);
   const lasnaRpc = CHAINS.lasna.rpc;
-  const tickPrice = /^\d+$/.test(env.STOP_LOSS_E8 || "") && BigInt(env.STOP_LOSS_E8) > 1n
-    ? (BigInt(env.STOP_LOSS_E8) - 1n).toString()
-    : "<TICK_PRICE_E8>";
-  return [
+  const proxyRef = CALLBACK_PROXIES[dest] || "\"$CALLBACK_PROXY\"";
+  const parseUint = (value) => (/^\d+$/.test(value || "") ? BigInt(value) : null);
+  const stopThreshold = parseUint(env.STOP_LOSS_E8);
+  const takeProfitThreshold = parseUint(env.TAKE_PROFIT_E8);
+  const stopEnabled = stopThreshold !== null && stopThreshold !== 0n;
+  const takeProfitEnabled = takeProfitThreshold !== null && takeProfitThreshold !== 0n;
+  const stopTickPrice = stopEnabled
+    ? (stopThreshold === 1n ? "1" : (stopThreshold - 1n).toString())
+    : null;
+  const takeProfitTickPrice = takeProfitEnabled ? takeProfitThreshold.toString() : null;
+  const cooldownSec = /^\d+$/.test(env.COOLDOWN_SEC || "") ? BigInt(env.COOLDOWN_SEC) : 60n;
+  const cooldownWaitSec = cooldownSec + 30n;
+  const lines = [
+    `# Load .env first so the cast commands below can use it: set -a; source .env; set +a`,
     `# Step 1 - origin feed on chain ${origin}, guarded vault on chain ${dest}`,
     `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployOrigin()" --rpc-url ${originRpc} --broadcast -vvv`,
     `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployDestination()" --rpc-url ${destRpc} --broadcast -vvv`,
-    `#   paste the two printed addresses into .env as ORIGIN_FEED and VAULT_CALLBACK`,
-    `# Step 2 - sentinel on Reactive Lasna (chain 5318007)`,
-    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url ${lasnaRpc} --broadcast -vvv`,
+    `#   paste the two printed addresses into .env as ORIGIN_FEED and VAULT_CALLBACK, then reload .env`,
+    `# Step 2 - prefund the vault callback-fee reserve on chain ${dest} (0.0005 ETH example)`,
+    `cast send ${proxyRef} "depositTo(address)" "$VAULT_CALLBACK" --value 500000000000000 --rpc-url ${destRpc} --private-key "$PRIVATE_KEY"`,
+    `cast call ${proxyRef} "reserves(address)(uint256)" "$VAULT_CALLBACK" --rpc-url ${destRpc}`,
+    `# Step 3 - sentinel on Reactive Lasna (chain 5318007); the inline FUND_WEI override is the 0.2 lREACT sentinel budget`,
+    `FUND_WEI=200000000000000000 forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url ${lasnaRpc} -vvv`,
+    `#   dry run above: confirm the simulated sentinel creation value is 200000000000000000 wei (0.2 lREACT), then broadcast`,
+    `FUND_WEI=200000000000000000 forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url ${lasnaRpc} --broadcast -vvv`,
+    `#   copy the deployed sentinel address from the Lasna broadcast output, then run: export SENTINEL_ADDR=0x...`,
+    `cast call 0x0000000000000000000000000000000000fffFfF "debt(address)(uint256)" "$SENTINEL_ADDR" --rpc-url ${lasnaRpc}`,
     `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "armDestination()" --rpc-url ${destRpc} --broadcast -vvv`,
-    `# Step 3 - trigger a breach and verify the full loop`,
-    `TICK_PRICE_E8=${tickPrice} forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpc} --broadcast -vvv`,
-    `cast logs --rpc-url ${lasnaRpc} --address <SENTINEL> "GuardrailFired(address,uint8,uint256,uint256,uint64)"`,
-    `cast call --rpc-url ${destRpc} <VAULT_CALLBACK> "recordCount()(uint256)"`,
   ];
+
+  if (takeProfitEnabled) {
+    lines.push(
+      `# Step 4 - take-profit first; search the printed origin tx hash at https://lasna.reactscan.net`,
+      `TICK_PRICE_E8=${takeProfitTickPrice} forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpc} --broadcast -vvv`,
+      `#   open the reactive transaction from that search, then inspect its callback status and call tree`,
+      `cast call 0x0000000000000000000000000000000000fffFfF "debt(address)(uint256)" "$SENTINEL_ADDR" --rpc-url ${lasnaRpc}`,
+      `cast call ${proxyRef} "debt(address)(uint256)" "$VAULT_CALLBACK" --rpc-url ${destRpc}`,
+    );
+  } else if (takeProfitThreshold === 0n) {
+    lines.push(`# Step 4 - take-profit leg disabled because TAKE_PROFIT_E8=0; take-profit tick skipped`);
+  } else {
+    lines.push(`# Step 4 - take-profit tick not printed because TAKE_PROFIT_E8 is missing or invalid; fix preflight first`);
+  }
+
+  if (stopEnabled) {
+    lines.push(
+      `# Step 5 - wait at least ${cooldownWaitSec}s (> ${cooldownSec}s configured cooldown), then stop-loss`,
+      `TICK_PRICE_E8=${stopTickPrice} forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpc} --broadcast -vvv`,
+      `#   search this second origin tx hash at https://lasna.reactscan.net as well`,
+      `cast call "$VAULT_CALLBACK" "recordCount()(uint256)" --rpc-url ${destRpc}`,
+      `cast call ${proxyRef} "debt(address)(uint256)" "$VAULT_CALLBACK" --rpc-url ${destRpc}`,
+      `cast call 0x0000000000000000000000000000000000fffFfF "debt(address)(uint256)" "$SENTINEL_ADDR" --rpc-url ${lasnaRpc}`,
+    );
+  } else if (stopThreshold === 0n) {
+    lines.push(
+      `# Step 5 - stop-loss leg disabled because STOP_LOSS_E8=0; stop-loss tick skipped`,
+      `cast call "$VAULT_CALLBACK" "recordCount()(uint256)" --rpc-url ${destRpc}`,
+      `cast call ${proxyRef} "debt(address)(uint256)" "$VAULT_CALLBACK" --rpc-url ${destRpc}`,
+      `cast call 0x0000000000000000000000000000000000fffFfF "debt(address)(uint256)" "$SENTINEL_ADDR" --rpc-url ${lasnaRpc}`,
+    );
+  } else {
+    lines.push(`# Step 5 - stop-loss tick not printed because STOP_LOSS_E8 is missing or invalid; fix preflight first`);
+  }
+
+  return lines;
 }
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
