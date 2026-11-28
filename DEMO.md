@@ -29,7 +29,7 @@ changing `DESTINATION_CHAIN_ID` and `CALLBACK_PROXY`.
 
 1. Parent wallet funds the deployer with Base Sepolia ETH (faucet) and Lasna
    testnet REACT (Reactive faucet) - testnet only, throwaway key.
-2. `cp .env.example .env`, fill `PRIVATE_KEY` + `WATCHED_ASSET` + thresholds.
+2. `cp .env.example .env`, fill a 0x-prefixed `PRIVATE_KEY` + `WATCHED_ASSET` + thresholds.
 3. `node scripts/reactive-preflight.mjs` - all checks green.
 4. `deployOrigin()` then `deployDestination()` on Base Sepolia; paste addresses.
 5. `deployReactive()` on Lasna; `armDestination()` on Base Sepolia.
