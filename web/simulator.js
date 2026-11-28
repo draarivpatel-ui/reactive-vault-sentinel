@@ -31,6 +31,16 @@
     };
   }
 
+  // Headline vault state shared by the UI and regression tests. Exited means
+  // exactly zero exposed equity, never merely exposure rounded down to 0 bps.
+  function vaultHeadlineState(dest, subscriptionActive) {
+    if (dest.paused) return { tone: "bad", label: "Paused" };
+    if (!dest.guard || !dest.guard.armed) return { tone: "warn", label: "Disarmed" };
+    if (!subscriptionActive) return { tone: "warn", label: "Sentinel halted" };
+    if (dest.equityWei === 0) return { tone: "sig", label: "Exited" };
+    return { tone: "ok", label: "Guarded" };
+  }
+
   // Which guardrail a positive price trips, using the same inclusive comparisons
   // react() applies (stop-loss checked first). Read-only: drives UI readouts.
   function classifyPrice(priceE8, stopLossE8, takeProfitE8) {
@@ -51,6 +61,7 @@
         watchedAsset: config.watchedAsset === null ? null : (config.watchedAsset || "0xASSETdemo"),
         deployerRvmId: config.deployerRvmId || "0xDEPLOYERrvm",
         callbackProxy: config.callbackProxy || "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
+        safeReserve: config.safeReserve || "0xSAFEreserve",
         stopLossE8: num(config.stopLossE8, 180000000000),
         takeProfitE8: num(config.takeProfitE8, 320000000000),
         cooldownSec: num(config.cooldownSec, 60)
@@ -67,6 +78,7 @@
         guard: { stopLossE8: 0, takeProfitE8: 0, armed: false },
         paused: false,
         equityWei: 0,
+        protectedWei: 0,
         exposureBps: BPS_DENOMINATOR,
         lastSeq: {},
         executionLog: []
@@ -82,6 +94,10 @@
     sim.rng = mulberry32(config.seed == null ? 42 : config.seed);
 
     function num(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
+    function syncExposure() {
+      var total = sim.dest.equityWei + sim.dest.protectedWei;
+      sim.dest.exposureBps = total > 0 ? Math.floor((sim.dest.equityWei * BPS_DENOMINATOR) / total) : 0;
+    }
     function stage(stage, ok, label, detail) {
       sim.trace.push({ id: ++sim.traceSeq, t: sim.now, stage: stage, ok: ok, label: label, detail: detail || "" });
       return ok;
@@ -95,7 +111,8 @@
       if (sim.dest.paused) return stage("dest", false, "deposit", "rejected: vault paused");
       if (!(wei > 0)) return stage("dest", false, "deposit", "zero amount rejected");
       sim.dest.equityWei += wei;
-      return stage("dest", true, "deposit", "+" + wei + " wei, equity=" + sim.dest.equityWei);
+      syncExposure();
+      return stage("dest", true, "deposit", "+" + wei + " wei, exposed equity=" + sim.dest.equityWei);
     };
 
     sim.armGuardrail = function (sl, tp) {
@@ -132,7 +149,8 @@
       if (!(wei > 0)) return stage("dest", false, "withdraw", "zero amount rejected");
       if (wei > sim.dest.equityWei) return stage("dest", false, "withdraw", "insufficient equity");
       sim.dest.equityWei -= wei;
-      return stage("dest", true, "withdraw", "-" + wei + " wei, equity=" + sim.dest.equityWei);
+      syncExposure();
+      return stage("dest", true, "withdraw", "-" + wei + " wei, exposed equity=" + sim.dest.equityWei);
     };
 
     sim.tickTime = function (dtSec) {
@@ -243,13 +261,16 @@
       }
       g.lastSeq[asset] = seq;
       var before = g.exposureBps;
-      var after = action === ACTION_STOP_LOSS ? 0 : Math.floor(before / 2);
-      var moved = Math.floor((g.equityWei * (before - after)) / BPS_DENOMINATOR);
-      g.exposureBps = after;
+      var exposedBefore = g.equityWei;
+      var moved = action === ACTION_STOP_LOSS ? exposedBefore : exposedBefore - Math.floor(exposedBefore / 2);
+      g.equityWei = exposedBefore - moved;
+      g.protectedWei += moved;
+      syncExposure();
+      var after = g.exposureBps;
       var rec = { action: action, asset: asset, priceE8: priceE8, seq: seq, t: sim.now, before: before, after: after, moved: moved };
       g.executionLog.push(rec);
       stage("vault", true, action === ACTION_STOP_LOSS ? "StopLossExecuted" : "TakeProfitExecuted",
-        "exposure " + before + " -> " + after + " bps, moved " + moved + " wei, record #" + (g.executionLog.length - 1));
+        "exposure " + before + " -> " + after + " bps, moved " + moved + " wei from exposed vault to safeReserve " + sim.config.safeReserve + ", record #" + (g.executionLog.length - 1));
       return true;
     };
 
@@ -279,6 +300,7 @@
   return {
     createSimulator: createSimulator,
     classifyPrice: classifyPrice,
+    vaultHeadlineState: vaultHeadlineState,
     PRICE_UPDATED_TOPIC_0: PRICE_UPDATED_TOPIC_0,
     CALLBACK_GAS_LIMIT: CALLBACK_GAS_LIMIT,
     ACTION_STOP_LOSS: ACTION_STOP_LOSS,

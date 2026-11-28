@@ -73,8 +73,9 @@ export function validateEnv(env) {
     }
   }
   if ("PRIVATE_KEY" in env && env.PRIVATE_KEY && !looksPlaceholder(env.PRIVATE_KEY)) {
-    const k = env.PRIVATE_KEY.replace(/^0x/, "");
-    if (!/^[0-9a-fA-F]{64}$/.test(k)) problems.push("PRIVATE_KEY: present but not 64 hex chars");
+    if (!/^0x[0-9a-fA-F]{64}$/.test(env.PRIVATE_KEY)) {
+      problems.push("PRIVATE_KEY: present but not 0x-prefixed 64 hex chars");
+    }
   }
   if ("WATCHED_ASSET" in env && env.WATCHED_ASSET && !looksPlaceholder(env.WATCHED_ASSET)) {
     if (!/^0x[0-9a-fA-F]{40}$/.test(env.WATCHED_ASSET)) problems.push("WATCHED_ASSET: not a 20-byte hex address");
@@ -123,24 +124,25 @@ export function checkTools(execImpl) {
 export function deployCommands(env) {
   const dest = Number(env.DESTINATION_CHAIN_ID) || 84532;
   const origin = Number(env.ORIGIN_CHAIN_ID || env.DESTINATION_CHAIN_ID) || dest;
-  const rpcVar = (id) => id === 1301 ? "$UNICHAIN_SEPOLIA_RPC" : "$BASE_SEPOLIA_RPC";
-  const destRpcVar = rpcVar(dest);
-  const originRpcVar = rpcVar(origin);
+  const rpcUrl = (id) => id === 1301 ? CHAINS.unichainSepolia.rpc : CHAINS.baseSepolia.rpc;
+  const destRpc = rpcUrl(dest);
+  const originRpc = rpcUrl(origin);
+  const lasnaRpc = CHAINS.lasna.rpc;
   const tickPrice = /^\d+$/.test(env.STOP_LOSS_E8 || "") && BigInt(env.STOP_LOSS_E8) > 1n
     ? (BigInt(env.STOP_LOSS_E8) - 1n).toString()
     : "<TICK_PRICE_E8>";
   return [
     `# Step 1 - origin feed on chain ${origin}, guarded vault on chain ${dest}`,
-    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployOrigin()" --rpc-url ${originRpcVar} --broadcast -vvv`,
-    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployDestination()" --rpc-url ${destRpcVar} --broadcast -vvv`,
+    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployOrigin()" --rpc-url ${originRpc} --broadcast -vvv`,
+    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployDestination()" --rpc-url ${destRpc} --broadcast -vvv`,
     `#   paste the two printed addresses into .env as ORIGIN_FEED and VAULT_CALLBACK`,
     `# Step 2 - sentinel on Reactive Lasna (chain 5318007)`,
-    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url $LASNA_RPC --broadcast -vvv`,
-    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "armDestination()" --rpc-url ${destRpcVar} --broadcast -vvv`,
+    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url ${lasnaRpc} --broadcast -vvv`,
+    `forge script script/DeploySentinel.s.sol:DeploySentinel --sig "armDestination()" --rpc-url ${destRpc} --broadcast -vvv`,
     `# Step 3 - trigger a breach and verify the full loop`,
-    `TICK_PRICE_E8=${tickPrice} forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpcVar} --broadcast -vvv`,
-    `cast logs --rpc-url $LASNA_RPC --address <SENTINEL> "GuardrailFired(address,uint8,uint256,uint256,uint64)"`,
-    `cast call --rpc-url ${destRpcVar} <VAULT_CALLBACK> "recordCount()(uint256)"`,
+    `TICK_PRICE_E8=${tickPrice} forge script script/DeploySentinel.s.sol:DeploySentinel --sig "publishTick()" --rpc-url ${originRpc} --broadcast -vvv`,
+    `cast logs --rpc-url ${lasnaRpc} --address <SENTINEL> "GuardrailFired(address,uint8,uint256,uint256,uint64)"`,
+    `cast call --rpc-url ${destRpc} <VAULT_CALLBACK> "recordCount()(uint256)"`,
   ];
 }
 

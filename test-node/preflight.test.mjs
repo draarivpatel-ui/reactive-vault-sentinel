@@ -12,7 +12,7 @@ import {
   main,
 } from "../scripts/reactive-preflight.mjs";
 
-const FAKE_KEY = "aa".repeat(32); // 64 hex chars, not a real key
+const FAKE_KEY = "0x" + "aa".repeat(32); // patterned fake test sentinel, not a real key
 const GOOD_ENV = {
   PRIVATE_KEY: FAKE_KEY,
   DESTINATION_CHAIN_ID: "84532",
@@ -80,6 +80,12 @@ test("validateEnv rejects malformed private key shape", () => {
   assert.ok(res.problems.some((p) => /64 hex/.test(p)));
 });
 
+test("validateEnv rejects an unprefixed 64 hex private key", () => {
+  const res = validateEnv({ ...GOOD_ENV, PRIVATE_KEY: FAKE_KEY.slice(2) });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /0x-prefixed 64 hex/.test(p)));
+});
+
 test("validateEnv rejects non-address WATCHED_ASSET", () => {
   const res = validateEnv({ ...GOOD_ENV, WATCHED_ASSET: "0x123" });
   assert.equal(res.ok, false);
@@ -124,13 +130,16 @@ test("deployCommands emit the 3-step flow with correct sigs", () => {
   assert.match(joined, /deployReactive\(\)/);
   assert.match(joined, /armDestination\(\)/);
   assert.match(joined, /publishTick\(\)/);
-  assert.match(joined, /\$BASE_SEPOLIA_RPC/);
-  assert.match(joined, /\$LASNA_RPC/);
+  assert.match(joined, /https:\/\/sepolia\.base\.org/);
+  assert.match(joined, /https:\/\/lasna-rpc\.rnk\.dev/);
+  assert.equal(/\$[A-Z][A-Z0-9_]*_RPC/.test(joined), false);
 });
 
-test("deployCommands switches to Unichain RPC for chain 1301", () => {
+test("deployCommands switches to the concrete Unichain RPC for chain 1301", () => {
   const cmds = deployCommands({ ...GOOD_ENV, DESTINATION_CHAIN_ID: "1301" });
-  assert.match(cmds.join("\n"), /\$UNICHAIN_SEPOLIA_RPC/);
+  const joined = cmds.join("\n");
+  assert.match(joined, /https:\/\/sepolia\.unichain\.org/);
+  assert.equal(/\$[A-Z][A-Z0-9_]*_RPC/.test(joined), false);
 });
 
 test("deployCommands never embed secret values", () => {
@@ -244,9 +253,10 @@ test("validateEnv rejects unsupported origin chain", () => {
 test("deployCommands supports independent origin and destination chains", () => {
   const cmds = deployCommands({ ...GOOD_ENV, ORIGIN_CHAIN_ID: "1301", DESTINATION_CHAIN_ID: "84532" }).join("\n");
   assert.match(cmds, /origin feed on chain 1301, guarded vault on chain 84532/);
-  assert.match(cmds, /deployOrigin\(\)" --rpc-url \$UNICHAIN_SEPOLIA_RPC/);
-  assert.match(cmds, /deployDestination\(\)" --rpc-url \$BASE_SEPOLIA_RPC/);
-  assert.match(cmds, /publishTick\(\)" --rpc-url \$UNICHAIN_SEPOLIA_RPC/);
+  assert.match(cmds, /deployOrigin\(\)" --rpc-url https:\/\/sepolia\.unichain\.org/);
+  assert.match(cmds, /deployDestination\(\)" --rpc-url https:\/\/sepolia\.base\.org/);
+  assert.match(cmds, /publishTick\(\)" --rpc-url https:\/\/sepolia\.unichain\.org/);
+  assert.equal(/\$[A-Z][A-Z0-9_]*_RPC/.test(cmds), false);
 });
 
 test("simulator evidence surfaces have print cleanup while controls stay out of print", async () => {
@@ -264,8 +274,31 @@ test("deployCommands uses a concrete below-stop tick instead of shell env arithm
   assert.equal(joined.includes("$((STOP_LOSS_E8"), false);
 });
 
+test(".env.example keeps CALLBACK_PROXY as an optional commented override", async () => {
+  const fs = await import("node:fs");
+  const text = fs.readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  const active = text.split(/\r?\n/).filter((line) => /^\s*CALLBACK_PROXY\s*=/.test(line));
+  assert.deepEqual(active, []);
+  assert.match(text, /optional override/i);
+});
+
 test("validateEnv rejects malformed cooldown input before forge does", () => {
   const res = validateEnv({ ...GOOD_ENV, COOLDOWN_SEC: "60 seconds" });
   assert.equal(res.ok, false);
   assert.ok(res.problems.some((p) => /COOLDOWN_SEC/.test(p)));
+});
+
+test(".env.example and DEMO require positive vault funding for reserve-transfer evidence", async () => {
+  const fs = await import("node:fs");
+  const envText = fs.readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  const demoText = fs.readFileSync(new URL("../DEMO.md", import.meta.url), "utf8");
+  const activeFundLines = envText.split(/\r?\n/).filter((line) => /^FUND_WEI=/.test(line));
+  assert.equal(activeFundLines.length, 1);
+  const fundWei = BigInt(activeFundLines[0].slice("FUND_WEI=".length));
+  assert.ok(fundWei > 0n, "FUND_WEI must be positive in the template");
+  assert.match(envText, /1000000000000000/);
+  assert.match(envText, /0\.001 ETH/);
+  assert.match(demoText, /FUND_WEI/);
+  assert.match(demoText, /positive vault funding/i);
+  assert.match(demoText, /positive reserve transfer/i);
 });

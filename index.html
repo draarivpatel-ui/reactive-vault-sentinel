@@ -494,7 +494,8 @@
       <div class="card" id="card-dest">
         <div class="hdr"><span class="name">GuardedVaultCallback</span><span class="chain" id="d-chain">84532</span></div>
         <div class="sub" id="d-proxy">proxy 0x476F...3585</div>
-        <div class="kv"><span>equity</span><b id="d-eq">-</b></div>
+        <div class="kv"><span>exposed equity</span><b id="d-eq">-</b></div>
+        <div class="kv"><span>cumulative protected</span><b id="d-prot">-</b></div>
         <div class="kv"><span>exposure</span><b id="d-exp">100%</b></div>
         <div class="kv"><span>guard</span><b id="d-guard">armed</b></div>
         <div class="kv"><span>records</span><b id="d-rec">0</b></div>
@@ -511,7 +512,7 @@
       <div class="ph"><h2 id="recTitle">Guardrail executions</h2><span class="count" id="recCount">0 records</span></div>
       <div class="tablewrap">
         <table id="execTable">
-          <thead><tr><th class="r">#</th><th>Action</th><th>Asset</th><th class="r">Price USD</th><th class="r">Seq</th><th class="r">Exposure</th><th class="r">Moved wei</th><th class="r">Time</th></tr></thead>
+          <thead><tr><th class="r">#</th><th>Action</th><th>Asset</th><th class="r">Price USD</th><th class="r">Seq</th><th class="r">Exposure</th><th class="r">To reserve wei</th><th class="r">Time</th></tr></thead>
           <tbody id="execBody"></tbody>
         </table>
       </div>
@@ -525,7 +526,7 @@
     </section>
   </div>
 
-  <div class="note">Offline simulation of the on-chain loop. Nothing here touches a network; real testnet deploy steps live in README.md.</div>
+  <div class="note">Offline simulation of the on-chain loop's successful-transfer path, including the native-token move from exposed vault equity to the protected safeReserve. It does not model balance shortfalls, reserve rejection, or proxy fee debits. Nothing here touches a network; real testnet deploy steps live in README.md.</div>
 </div>
 
 <script src="web/simulator.js"></script>
@@ -955,6 +956,7 @@
       : Math.max(0, ...Object.values(sim.rvm.lastSeq));
     $("r-state").textContent = rLastSeq + " / " + ((sim.rvm.lastFiredAt[a] || 0) ? "+" + (sim.now - sim.rvm.lastFiredAt[a]) + "s" : "-");
     $("d-eq").textContent = fmtWei(sim.dest.equityWei);
+    $("d-prot").textContent = fmtWei(sim.dest.protectedWei);
     $("d-exp").textContent = (sim.dest.exposureBps / 100).toFixed(0) + "%";
     $("d-guard").textContent = sim.dest.guard.armed ? "armed" : "disarmed";
     $("d-rec").textContent = sim.dest.executionLog.length;
@@ -963,16 +965,20 @@
     $("btnPause").setAttribute("aria-pressed", sim.dest.paused ? "true" : "false");
     $("btnPauseSent").textContent = sim.rn.subscriptionActive ? "Pause sentinel" : "Resume sentinel";
     $("btnPauseSent").setAttribute("aria-pressed", sim.rn.subscriptionActive ? "false" : "true");
-    var atRisk = Math.floor(sim.dest.equityWei * sim.dest.exposureBps / SentinelSim.BPS_DENOMINATOR);
+    var atRisk = sim.dest.equityWei;
+    var totalAccounted = sim.dest.equityWei + sim.dest.protectedWei;
     var nSL = sim.dest.executionLog.filter(function (r) { return r.action === SentinelSim.ACTION_STOP_LOSS; }).length;
     var nRec = sim.dest.executionLog.length;
-    setStats([["Equity wei", sim.dest.equityWei.toLocaleString("en-US")], ["At risk wei", atRisk.toLocaleString("en-US")]]);
+    setStats([
+      ["Exposed vault wei", atRisk.toLocaleString("en-US")],
+      ["Cumulative protected transfers", sim.dest.protectedWei.toLocaleString("en-US") + " wei"],
+      ["Total accounted wei", totalAccounted.toLocaleString("en-US")]
+    ]);
 
     // Vault telemetry band: the headline state a reviewer reads first.
-    var vt = sim.dest.paused ? ["bad", "Paused"] : !sim.dest.guard.armed ? ["warn", "Disarmed"]
-      : !sim.rn.subscriptionActive ? ["warn", "Sentinel halted"] : sim.dest.exposureBps === 0 ? ["sig", "Exited"] : ["ok", "Guarded"];
-    $("kpi-vault").className = "kpi t-" + vt[0];
-    $("kpiVault").textContent = vt[1];
+    var vt = SentinelSim.vaultHeadlineState(sim.dest, sim.rn.subscriptionActive);
+    $("kpi-vault").className = "kpi t-" + vt.tone;
+    $("kpiVault").textContent = vt.label;
     $("kpi-price").className = "kpi" + (last ? "" : " idle");
     $("kpiPrice").textContent = last ? fmtE8(last) : "no ticks";
     $("kpiPriceUnit").textContent = last ? "USD" : "";

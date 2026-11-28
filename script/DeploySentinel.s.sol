@@ -39,6 +39,19 @@ contract DeploySentinel is Script {
     address public constant BASE_SEPOLIA_CALLBACK_PROXY = 0x476F44b11F5C942c58f4c8E3d0300E5710743585;
     address public constant UNICHAIN_SEPOLIA_CALLBACK_PROXY = 0x775c9B990ADe401060B78D0e98684eEf8d2466C1;
 
+    error UnknownDestinationChain(uint256 chainId);
+    error DestinationChainMismatch(uint256 configuredChainId, uint256 actualChainId);
+
+    /// @notice Resolve the callback proxy from the destination chain unless an
+    ///         explicit non-zero override was supplied. Unknown chains fail
+    ///         closed instead of silently binding Base Sepolia's proxy.
+    function callbackProxyForChain(uint256 chainId, address explicitProxy) public pure returns (address) {
+        if (explicitProxy != address(0)) return explicitProxy;
+        if (chainId == BASE_SEPOLIA_CHAIN_ID) return BASE_SEPOLIA_CALLBACK_PROXY;
+        if (chainId == UNICHAIN_SEPOLIA_CHAIN_ID) return UNICHAIN_SEPOLIA_CALLBACK_PROXY;
+        revert UnknownDestinationChain(chainId);
+    }
+
     function deployOrigin() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
         vm.startBroadcast(pk);
@@ -48,14 +61,20 @@ contract DeploySentinel is Script {
     }
 
     function deployDestination() external {
+        uint256 destinationChainId = vm.envOr("DESTINATION_CHAIN_ID", BASE_SEPOLIA_CHAIN_ID);
+        if (block.chainid != destinationChainId) {
+            revert DestinationChainMismatch(destinationChainId, block.chainid);
+        }
         uint256 pk = vm.envUint("PRIVATE_KEY");
-        address proxy = vm.envOr("CALLBACK_PROXY", BASE_SEPOLIA_CALLBACK_PROXY);
+        address explicitProxy = vm.envOr("CALLBACK_PROXY", address(0));
+        address proxy = callbackProxyForChain(block.chainid, explicitProxy);
         uint256 fundWei = vm.envOr("FUND_WEI", uint256(0));
         vm.startBroadcast(pk);
         GuardedVaultCallback vault = new GuardedVaultCallback{value: fundWei}(proxy);
         vm.stopBroadcast();
         console2.log("GuardedVaultCallback:", address(vault));
         console2.log("Callback proxy:", proxy);
+        console2.log("Destination chain:", destinationChainId);
     }
 
     function deployReactive() external {

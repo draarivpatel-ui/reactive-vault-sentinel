@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import {AbstractCallback} from "reactive-lib/abstract-base/AbstractCallback.sol";
+import {IPayer} from "reactive-lib/interfaces/IPayer.sol";
+import {IPayable} from "reactive-lib/interfaces/IPayable.sol";
 
 /// @title GuardedVaultCallback
 /// @notice Destination-chain guarded vault for ReactiveVault Sentinel.
@@ -18,10 +19,24 @@ import {AbstractCallback} from "reactive-lib/abstract-base/AbstractCallback.sol"
 ///         sentinel proposes, the vault disposes.
 ///
 ///         Equity accounting is in the chain's native token (testnet ETH on
-///         Base Sepolia / Unichain Sepolia). A stop-loss de-risks exposure to
-///         0%, a take-profit locks half the current exposure. Every execution
-///         is appended to a deterministic on-chain record log.
-contract GuardedVaultCallback is AbstractCallback {
+///         Base Sepolia / Unichain Sepolia). equityWei is the exposed native
+///         balance still held by this vault. protectedWei is the cumulative
+///         vault-attributable native balance moved to safeReserve; because the
+///         reserve is an external address, this tracks this vault's transfers,
+///         not unrelated funds already there. A stop-loss moves all exposed
+///         balance to safeReserve. A take-profit moves half of it, rounding in
+///         favor of protection. exposureBps is the exposed share of
+///         equityWei + protectedWei. Every execution is appended to a
+///         deterministic on-chain record log.
+///
+///         reactive-lib v0.2.0's AbstractPayer payment functions are not
+///         virtual, so this vault implements the same callback-payer surface
+///         directly instead of inheriting behavior it cannot lock or audit.
+///         pay and coverDebt share the vault reentrancy lock and debit every
+///         callback fee from equityWei before the ETH transfer. Untracked ETH
+///         forced into the contract stays outside equityWei until the owner
+///         explicitly syncs it, preserving equityWei <= address(this).balance.
+contract GuardedVaultCallback is IPayer {
     uint8 public constant ACTION_STOP_LOSS = 1;
     uint8 public constant ACTION_TAKE_PROFIT = 2;
     uint256 public constant BPS_DENOMINATOR = 10_000;
@@ -55,6 +70,10 @@ contract GuardedVaultCallback is AbstractCallback {
     event GuardDisarmed();
     event Deposited(address indexed from, uint256 amount, uint256 equity);
     event Withdrawn(address indexed to, uint256 amount, uint256 equity);
+    event ProtectedTransfer(address indexed reserve, uint256 amount, uint8 action, uint256 recordId);
+    event CallbackFeePaid(address indexed recipient, uint256 amount, uint256 equity, uint256 cumulativeFees);
+    event EquitySynced(address indexed by, uint256 amount, uint256 equity);
+    event SafeReserveUpdated(address indexed previousReserve, address indexed newReserve);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     error NotOwner();
@@ -69,16 +88,34 @@ contract GuardedVaultCallback is AbstractCallback {
     error InsufficientEquity();
     error Reentrancy();
     error TransferFailed();
+    error InvalidSafeReserve();
 
     address public owner;
     bool public paused;
     uint256 public equityWei;
+    uint256 public protectedWei;
+    uint256 public callbackFeesWei;
     uint256 public exposureBps;
+    address public safeReserve;
     mapping(address => uint256) public lastSeq;
     uint256 private locked_;
 
+    IPayable internal vendor;
+    mapping(address => bool) internal senders;
+    address internal rvm_id;
+
     GuardConfig public guard;
     ExecRecord[] public executionLog;
+
+    modifier authorizedSenderOnly() {
+        require(senders[msg.sender], "Authorized sender only");
+        _;
+    }
+
+    modifier rvmIdOnly(address _rvm_id) {
+        require(rvm_id == address(0) || rvm_id == _rvm_id, "Authorized RVM ID only");
+        _;
+    }
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -101,14 +138,71 @@ contract GuardedVaultCallback is AbstractCallback {
     ///        0x476F44b11F5C942c58f4c8E3d0300E5710743585, Unichain Sepolia:
     ///        0x775c9B990ADe401060B78D0e98684eEf8d2466C1). Deployer becomes the
     ///        bound RVM ID: the same key must deploy the Lasna sentinel.
-    constructor(address _callbackProxy) payable AbstractCallback(_callbackProxy) {
+    constructor(address _callbackProxy) payable {
         if (_callbackProxy == address(0)) revert ZeroAddress();
+        rvm_id = msg.sender;
+        vendor = IPayable(payable(_callbackProxy));
+        senders[_callbackProxy] = true;
         owner = msg.sender;
-        exposureBps = BPS_DENOMINATOR;
+        safeReserve = msg.sender;
+        emit SafeReserveUpdated(address(0), msg.sender);
         if (msg.value != 0) {
             equityWei = msg.value;
+            exposureBps = BPS_DENOMINATOR;
             emit Deposited(msg.sender, msg.value, equityWei);
         }
+    }
+
+    /// @notice Move future protected transfers to a new reserve. Owner only.
+    ///         protectedWei remains cumulative across reserves already used;
+    ///         rotating the reserve never moves old protected funds by itself.
+    function setSafeReserve(address newReserve) external onlyOwner nonReentrant {
+        if (newReserve == address(0)) revert ZeroAddress();
+        if (newReserve == address(this)) revert InvalidSafeReserve();
+        emit SafeReserveUpdated(safeReserve, newReserve);
+        safeReserve = newReserve;
+    }
+
+    function _syncExposureBps() internal {
+        uint256 totalWei = equityWei + protectedWei;
+        exposureBps = totalWei == 0 ? 0 : (equityWei * BPS_DENOMINATOR) / totalWei;
+    }
+
+    function _payCallbackFee(address payable recipient, uint256 amount) internal {
+        if (amount == 0) return;
+        if (amount > equityWei || amount > address(this).balance) revert InsufficientEquity();
+        equityWei -= amount;
+        callbackFeesWei += amount;
+        _syncExposureBps();
+        emit CallbackFeePaid(recipient, amount, equityWei, callbackFeesWei);
+        (bool ok,) = recipient.call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    /// @notice Callback-proxy payment entry point, compatible with the
+    ///         reactive-lib payer surface but locked and ledgered by this vault.
+    function pay(uint256 amount) external override authorizedSenderOnly nonReentrant {
+        _payCallbackFee(payable(msg.sender), amount);
+    }
+
+    /// @notice Settle outstanding callback debt. Permissionless like the
+    ///         reactive-lib payer surface, but locked and ledgered by this vault.
+    function coverDebt() external nonReentrant {
+        uint256 amount = vendor.debt(address(this));
+        _payCallbackFee(payable(address(vendor)), amount);
+    }
+
+    /// @notice Credit ETH that arrived outside deposit and receive, such as a
+    ///         force-send, as exposed equity. Until the owner syncs it, that
+    ///         surplus stays outside equityWei and outside guardrail transfers.
+    function syncEquity() external onlyOwner nonReentrant returns (uint256 credited) {
+        uint256 balance = address(this).balance;
+        if (balance < equityWei) revert InsufficientEquity();
+        credited = balance - equityWei;
+        if (credited == 0) return 0;
+        equityWei += credited;
+        _syncExposureBps();
+        emit EquitySynced(msg.sender, credited, equityWei);
     }
 
     /// @notice Reactive Network entry point. Called only by the callback proxy;
@@ -146,14 +240,22 @@ contract GuardedVaultCallback is AbstractCallback {
         lastSeq[asset] = seq;
 
         uint256 exposureBefore = exposureBps;
-        uint256 exposureAfter;
+        uint256 exposedBefore = equityWei;
+        if (exposedBefore > address(this).balance) revert InsufficientEquity();
+
+        uint256 amountMoved;
         if (action == ACTION_STOP_LOSS) {
-            exposureAfter = 0;
+            amountMoved = exposedBefore;
         } else {
-            exposureAfter = exposureBefore / 2;
+            // Round in favor of protection when the exposed balance is odd.
+            amountMoved = exposedBefore - (exposedBefore / 2);
         }
-        uint256 amountMoved = (equityWei * (exposureBefore - exposureAfter)) / BPS_DENOMINATOR;
-        exposureBps = exposureAfter;
+        if (amountMoved > address(this).balance) revert InsufficientEquity();
+
+        equityWei = exposedBefore - amountMoved;
+        protectedWei += amountMoved;
+        _syncExposureBps();
+        uint256 exposureAfter = exposureBps;
 
         uint256 recordId = executionLog.length;
         executionLog.push(
@@ -169,11 +271,17 @@ contract GuardedVaultCallback is AbstractCallback {
             })
         );
 
+        if (amountMoved != 0) {
+            (bool ok,) = payable(safeReserve).call{value: amountMoved}("");
+            if (!ok) revert TransferFailed();
+        }
+
         if (action == ACTION_STOP_LOSS) {
             emit StopLossExecuted(asset, priceE8, seq, amountMoved, recordId);
         } else {
             emit TakeProfitExecuted(asset, priceE8, seq, amountMoved, recordId);
         }
+        if (amountMoved != 0) emit ProtectedTransfer(safeReserve, amountMoved, action, recordId);
     }
 
     /// @notice Arm or update the vault-side guardrails. Owner only; editable on
@@ -205,17 +313,18 @@ contract GuardedVaultCallback is AbstractCallback {
     }
 
     /// @notice Fund the vault and credit equity accounting.
-    function deposit() external payable whenNotPaused {
+    function deposit() external payable whenNotPaused nonReentrant {
         if (msg.value == 0) revert ZeroAmount();
         equityWei += msg.value;
+        _syncExposureBps();
         emit Deposited(msg.sender, msg.value, equityWei);
     }
 
-    /// @notice Plain native transfers are credited as vault deposits too, so
-    ///         equity accounting can never drift from the real balance.
-    receive() external payable override whenNotPaused {
+    /// @notice Plain native transfers are credited as exposed vault deposits.
+    receive() external payable override whenNotPaused nonReentrant {
         if (msg.value != 0) {
             equityWei += msg.value;
+            _syncExposureBps();
             emit Deposited(msg.sender, msg.value, equityWei);
         }
     }
@@ -225,6 +334,7 @@ contract GuardedVaultCallback is AbstractCallback {
         if (amount == 0) revert ZeroAmount();
         if (amount > equityWei || amount > address(this).balance) revert InsufficientEquity();
         equityWei -= amount;
+        _syncExposureBps();
         emit Withdrawn(owner, amount, equityWei);
         (bool ok,) = payable(owner).call{value: amount}("");
         if (!ok) revert TransferFailed();

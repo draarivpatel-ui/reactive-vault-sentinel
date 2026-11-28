@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import pkg from "../web/simulator.js";
 
 const { createSimulator, ACTION_STOP_LOSS, ACTION_TAKE_PROFIT, CALLBACK_GAS_LIMIT } = pkg;
@@ -61,12 +62,27 @@ test("stop-loss zeroes exposure and records the move", () => {
   assert.equal(rec.moved, 1000000);
 });
 
+test("stop-loss moves all exposed equity into the protected reserve", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(1700e8);
+  assert.equal(sim.dest.equityWei, 0);
+  assert.equal(sim.dest.protectedWei, 1000000);
+  assert.ok(sim.trace.some((t) => /safeReserve/.test(t.detail)), "execution trace must name the safe reserve transfer");
+});
+
 test("take-profit breach halves exposure", () => {
   const sim = createSimulator(CFG);
   sim.emitTick(3300e8);
   assert.equal(sim.dest.executionLog[0].action, ACTION_TAKE_PROFIT);
   assert.equal(sim.dest.exposureBps, 5000);
   assert.equal(sim.dest.executionLog[0].moved, 500000);
+});
+
+test("take-profit moves half of exposed equity into the protected reserve", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(3300e8);
+  assert.equal(sim.dest.equityWei, 500000);
+  assert.equal(sim.dest.protectedWei, 500000);
 });
 
 test("stop-loss fires at exact boundary", () => {
@@ -294,6 +310,20 @@ test("deposit credits equity, withdraw debits it", () => {
   assert.equal(sim.dest.equityWei, base + 300000);
 });
 
+test("deposit after protection raises actual exposure and stop-loss moves only exposed equity", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(3300e8);
+  sim.tickTime(61);
+  sim.deposit(500000);
+  assert.equal(sim.dest.equityWei, 1000000);
+  assert.equal(sim.dest.protectedWei, 500000);
+  assert.equal(sim.dest.exposureBps, 6666);
+  sim.emitTick(1700e8);
+  assert.equal(sim.dest.executionLog.at(-1).moved, 1000000);
+  assert.equal(sim.dest.equityWei, 0);
+  assert.equal(sim.dest.protectedWei, 1500000);
+});
+
 test("withdraw beyond equity is rejected", () => {
   const sim = createSimulator(CFG);
   const ok = sim.withdraw(sim.dest.equityWei + 1);
@@ -444,4 +474,45 @@ test("huge cooldown suppresses without addition overflow semantics", () => {
   sim.emitTick(1600e8, { dt: 10 });
   assert.equal(sim.dest.executionLog.length, 1);
   assert.ok(sim.trace.some((t) => /cooldown active/.test(t.detail)));
+});
+
+test("UI exit label uses exact zero exposed equity, not rounded zero exposure", () => {
+  assert.equal(typeof pkg.vaultHeadlineState, "function", "shared UI headline helper missing");
+  const oneWeiState = pkg.vaultHeadlineState({
+    paused: false,
+    guard: { armed: true },
+    equityWei: 1,
+    protectedWei: 999999,
+    exposureBps: 0,
+  }, true);
+  assert.equal(oneWeiState.label, "Guarded");
+  assert.notEqual(oneWeiState.label, "Exited");
+  const zeroWeiState = pkg.vaultHeadlineState({
+    paused: false,
+    guard: { armed: true },
+    equityWei: 0,
+    protectedWei: 1000000,
+    exposureBps: 0,
+  }, true);
+  assert.equal(zeroWeiState.label, "Exited");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const simulatorSource = fs.readFileSync(new URL("../web/simulator.js", import.meta.url), "utf8");
+  assert.match(html, /vaultHeadlineState/);
+  assert.match(simulatorSource, /equityWei === 0/);
+  assert.equal(html.includes('sim.dest.exposureBps === 0 ? ["sig", "Exited"]'), false);
+});
+
+test("UI labels protectedWei as cumulative protected transfers", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /Cumulative protected transfers/);
+  assert.equal(html.includes("Protected reserve wei"), false);
+});
+
+test("README qualifies the simulator as a successful-transfer demo model", () => {
+  const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.equal(readme.includes("one-for-one"), false);
+  assert.match(readme, /models successful transfers for the demo/i);
+  assert.match(readme, /does not model balance shortfalls/i);
+  assert.match(readme, /reserve rejection/i);
+  assert.match(readme, /proxy fee debits/i);
 });

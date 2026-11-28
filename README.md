@@ -1,6 +1,6 @@
 # ReactiveVault Sentinel
 
-Autonomous cross-chain stop-loss and take-profit guardrail for a vault, built on Reactive Network. No bots, no cron, no keepers: the network itself delivers every origin price event to the sentinel, and the sentinel fires a callback to the destination vault only when an armed threshold is breached.
+Autonomous cross-chain stop-loss and take-profit guardrail for a native-ETH vault, built on Reactive Network. No bots, no cron, no keepers: the network itself delivers every origin price event to the sentinel, and the sentinel fires a callback to the destination vault only when an armed threshold is breached. When a guardrail executes, the vault moves ETH out of its exposed balance into the configured `safeReserve` address. This is native-ETH transfer de-risking only, not a DEX swap or a claim of a completed live testnet deployment.
 
 Built for the Reactive Omni Buildathon, "Set It and Forget It" track: arm it once, walk away, and the contracts guard the position.
 
@@ -29,16 +29,28 @@ Destination chain callback proxy
        |  delivers the call, overwriting the first address argument
        |  with the RVM ID of the sentinel deployer
        v
-  GuardedVaultCallback (AbstractCallback)
+  GuardedVaultCallback (locked callback payer)
        |  authorizedSenderOnly: msg.sender must be the chain's proxy
        |  rvmIdOnly: injected id must equal the bound deployer id
        |  re-verifies the breach against its own armed thresholds
        |  replay-dedupe, nonReentrant, owner pause/cancel/withdraw
+       |  callback fee payments debit exposed equity under the same lock
+       |  moves amountMoved ETH from exposed vault balance to safeReserve
        v
   StopLossExecuted / TakeProfitExecuted + deterministic ExecRecord log
 ```
 
 Defense in depth: the sentinel filters and fires; the vault independently re-verifies authenticity (proxy + RVM ID), arming state, replay and the actual price breach before executing. The sentinel proposes, the vault disposes.
+
+## Economic execution and accounting
+
+`safeReserve` defaults to the vault deployer so the existing deploy flow works without another constructor argument. The owner can point future protected transfers at a different nonzero address with `setSafeReserve`; the vault itself is rejected as its own reserve. Rotating the reserve does not move funds already protected at an earlier reserve.
+
+Inside `GuardedVaultCallback`, `equityWei` is the exposed ETH still held by the vault contract and `protectedWei` is the cumulative amount this vault has moved into reserve. `exposureBps` is the exposed share of `equityWei + protectedWei`. A stop-loss moves all exposed ETH to `safeReserve`; a take-profit moves half of the exposed ETH, rounding in favor of protection. `protectedWei` is vault-attributable accounting, not a claim about unrelated funds already present at an external reserve address.
+
+Callback proxy `pay()` calls and `coverDebt()` settlements are operational fee outflows. reactive-lib v0.2.0 does not mark its inherited payment functions `virtual`, so the vault implements the same payer surface directly. Both routes share the vault reentrancy lock, debit the amount from `equityWei` before transfer, accumulate `callbackFeesWei`, and keep `equityWei <= address(this).balance` as the strict backing invariant. ETH forced into the contract outside `deposit()` and `receive()` is not silently exposed: it stays outside `equityWei` and outside guardrail transfers until the owner explicitly calls `syncEquity()`.
+
+This implementation does not swap through a DEX and does not claim a live testnet deployment. The live deployment evidence still waits for funded testnet keys, as `DEMO.md` states.
 
 ## Contracts
 
@@ -62,14 +74,14 @@ Dependency: [`reactive-lib`](https://github.com/Reactive-Network/reactive-lib) v
 
 Open `index.html` in a browser. It is a fully offline, deterministic simulator of the exact pipeline above, labeled Simulator mode on screen; it makes zero network calls (fonts are self-hosted IBM Plex under the SIL OFL in `web/fonts/`). Drag the price slider, emit ticks, breach guardrails, run a seeded random walk, pause or disarm the vault, pause the sentinel subscription, and fire a forged callback to watch the callback proxy gate reject it.
 
-- **Vault telemetry:** a headline band reads the vault guard state (guarded, disarmed, paused, sentinel halted, exited), the last oracle price with the guardrail zone it falls in, live exposure and the stop-loss / take-profit execution split.
+- **Vault telemetry:** a headline band reads the vault guard state (guarded, disarmed, paused, sentinel halted, exited), the last oracle price with the guardrail zone it falls in, live exposure, exposed equity, protected reserve accounting and the stop-loss / take-profit execution split.
 - **Price zone readout:** the price control flags SL or TP before you emit, using `classifyPrice`, the same inclusive comparisons `react()` applies (a Node test sweeps the slider range to prove they agree).
 - **Topology:** an SVG flow (origin oracle, Reactive Network `react()`, callback proxy, guardian vault) lights the hops each action actually reached: emerald for accepted, amber for cooldown or a dropped delivery, crimson for rejections and the emergency pause.
 - **Invariant strip:** proxy gate, RVM id binding, per asset replay guard, cooldown, vault re-verification, emergency pause and subscription, all read from simulator state.
 - **Per asset lastSeq inspector:** a second engine instance in watch-all mode (`watchedAsset` unset) with three assets; tick, replay a stale seq, breach, or redeliver the last callback to see the sentinel and vault reject replays per asset while the other assets keep flowing.
 - **Audit timeline, executions table and exposure chart:** every stage decision in order, each vault `ExecRecord`, and exposure over time.
 
-The simulator's state machine (`web/simulator.js`) mirrors the contracts one-for-one and is exercised by the Node test suite.
+The simulator's state machine (`web/simulator.js`) models successful transfers for the demo and is exercised by the Node test suite. It does not model balance shortfalls, reserve rejection, or proxy fee debits; those failure and fee paths are covered by the Forge suite instead.
 
 ## Setup
 
@@ -82,8 +94,8 @@ cp .env.example .env # fill in a TESTNET-ONLY key (see warnings below)
 ## Tests and audits
 
 ```bash
-forge test -vv       # 130 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
-npm test             # 86 Node tests: preflight + simulator state machine
+forge test -vv       # 154 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
+npm test             # 95 Node tests: preflight + simulator state machine + static integrity
 node scripts/cdp-audit.mjs   # headless Chrome audit: 4 viewports + screenshots
 ```
 
@@ -99,7 +111,7 @@ Then the exact commands it prints, in order: origin feed + guarded vault on the 
 
 ### Important deploy note
 
-The same deployer key must deploy `GuardedVaultCallback` and the `ReactiveVaultSentinel`: the callback proxy injects that deployer address as the authorized RVM ID, and `rvmIdOnly` binds on it. Deploying the two contracts from different keys produces a vault that rejects every authentic callback.
+The same deployer key must deploy `GuardedVaultCallback` and the `ReactiveVaultSentinel`: the callback proxy injects that deployer address as the authorized RVM ID, and `rvmIdOnly` binds on it. Deploying the two contracts from different keys produces a vault that rejects every authentic callback. `deployDestination()` also compares `DESTINATION_CHAIN_ID` with the live `block.chainid` before broadcast and reverts on a mismatch, so a stale config cannot bind another chain's callback proxy.
 
 ### Safety notes
 
@@ -115,8 +127,8 @@ src/                     the three contracts
 script/DeploySentinel.s.sol   per-purpose forge deploy functions
 scripts/reactive-preflight.mjs   env + RPC + tooling preflight
 scripts/cdp-audit.mjs      headless Chrome CDP audit
-test/                    130-test Foundry suite
-test-node/               86-test Node suite (node:test, zero deps)
+test/                    154-test Foundry suite
+test-node/               95-test Node suite (node:test, zero deps)
 web/simulator.js         shared simulator state machine (UMD)
 web/fonts/               self-hosted IBM Plex (SIL OFL 1.1)
 index.html               interactive cross-chain simulator
