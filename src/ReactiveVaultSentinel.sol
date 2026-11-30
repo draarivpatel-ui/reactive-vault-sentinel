@@ -67,6 +67,7 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
     ///         another's.
     mapping(address => uint256) public lastSeq;
     mapping(address => uint256) public lastFiredAt;
+    mapping(address => uint256) public lastStopLossAt;
 
     /// @notice RN-side bookkeeping for the current rule set.
     bool public subscriptionActive;
@@ -153,16 +154,20 @@ contract ReactiveVaultSentinel is IReactive, AbstractReactive {
         }
 
         // Cooldown is measured on ReactVM time per asset: a timestamp, never a
-        // block count (Base Sepolia produces 200ms blocks). Before the first
-        // fire for an asset there is no cooldown to enforce.
-        uint256 lastForAsset = lastFiredAt[asset];
-        if (lastForAsset != 0) {
+        // block count (Base Sepolia produces 200ms blocks). Stop-loss is the
+        // safety action, so a take-profit timestamp never suppresses it. A
+        // stop-loss still rate-limits repeated stop-loss callbacks, while any
+        // prior callback rate-limits another take-profit. Before the first
+        // relevant fire for an asset there is no cooldown to enforce.
+        uint256 lastForAction = action == ACTION_STOP_LOSS ? lastStopLossAt[asset] : lastFiredAt[asset];
+        if (lastForAction != 0) {
             // Compare by subtraction rather than addition: a huge configured
             // cooldown must suppress callbacks, not overflow the addition and
             // make the whole react() call revert. A backwards clock fails closed.
-            if (block.timestamp < lastForAsset) return;
-            if (block.timestamp - lastForAsset < cooldownSec) return;
+            if (block.timestamp < lastForAction) return;
+            if (block.timestamp - lastForAction < cooldownSec) return;
         }
+        if (action == ACTION_STOP_LOSS) lastStopLossAt[asset] = block.timestamp;
         lastFiredAt[asset] = block.timestamp;
 
         // The first address argument is a placeholder: the destination

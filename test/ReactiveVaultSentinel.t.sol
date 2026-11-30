@@ -68,6 +68,23 @@ contract ReactiveVaultSentinelTest is Test {
         }
     }
 
+    function _callbackActions() internal returns (uint8[] memory actions) {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 count;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == CALLBACK_SIG) count++;
+        }
+        actions = new uint8[](count);
+        uint256 out;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] != CALLBACK_SIG) continue;
+            (bytes memory payload) = abi.decode(logs[i].data, (bytes));
+            (, uint8 action,,,) = abi.decode(_slice4(payload), (address, uint8, address, uint256, uint256));
+            actions[out] = action;
+            out++;
+        }
+    }
+
     // ---------- construction ----------
 
     function test_configStored() public view {
@@ -270,6 +287,37 @@ contract ReactiveVaultSentinelTest is Test {
         vm.warp(block.timestamp + CD);
         sentinel.react(_log(900e8, 2));
         assertEq(_callbackCount(), 2);
+    }
+
+    function test_takeProfitCooldownDoesNotSuppressStopLoss() public {
+        vm.recordLogs();
+        sentinel.react(_log(4000e8, 1)); // take-profit starts the shared timestamp
+        sentinel.react(_log(1000e8, 2)); // stop-loss remains immediate and protected
+        uint8[] memory actions = _callbackActions();
+        assertEq(actions.length, 2);
+        assertEq(actions[0], 2);
+        assertEq(actions[1], 1);
+        assertEq(sentinel.lastStopLossAt(asset), block.timestamp);
+    }
+
+    function test_stopLossStillSuppressesRepeatedStopLossInsideCooldown() public {
+        vm.recordLogs();
+        sentinel.react(_log(4000e8, 1)); // take-profit must not count as a stop-loss fire
+        sentinel.react(_log(1000e8, 2)); // first stop-loss fires
+        sentinel.react(_log(900e8, 3)); // repeated stop-loss is rate-limited
+        uint8[] memory actions = _callbackActions();
+        assertEq(actions.length, 2);
+        assertEq(actions[0], 2);
+        assertEq(actions[1], 1);
+    }
+
+    function test_priorStopLossStillSuppressesTakeProfitInsideCooldown() public {
+        vm.recordLogs();
+        sentinel.react(_log(1000e8, 1));
+        sentinel.react(_log(4000e8, 2));
+        uint8[] memory actions = _callbackActions();
+        assertEq(actions.length, 1);
+        assertEq(actions[0], 1);
     }
 
     function test_zeroCooldownAlwaysFires() public {

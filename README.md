@@ -1,6 +1,6 @@
 # ReactiveVault Sentinel
 
-Autonomous cross-chain stop-loss and take-profit guardrail for a native-ETH vault, built on Reactive Network. Event delivery needs no off-chain bot, cron job, or keeper: the Reactive Network delivers every subscribed origin price event to the sentinel, and the sentinel fires a callback to the destination vault only when an armed threshold is breached. The demo origin feed is publisher-controlled so breaches can be triggered on demand; a production deployment would subscribe to a live price source. When a guardrail executes, the vault moves ETH out of its exposed balance into the configured `safeReserve` address. This is native-ETH transfer de-risking only, not a DEX swap or a claim of a completed live testnet deployment.
+Autonomous cross-chain stop-loss and take-profit guardrail for a native-ETH vault, built on Reactive Network. Event delivery needs no off-chain bot, cron job, or keeper: the Reactive Network delivers every subscribed origin price event to the sentinel, and the sentinel fires a callback to the destination vault only when an armed threshold is breached. The demo origin feed is publisher-controlled so breaches can be triggered on demand; a production deployment would subscribe to a live price source. When a guardrail executes, the vault moves ETH out of its exposed balance into the configured `safeReserve` address. Because the asset remains native ETH at both addresses, this is a vault-custody accounting action only: it does not hedge ETH price declines, realize market-value profit, use a DEX, or claim a completed live testnet deployment.
 
 **Live simulator:** https://aariv.xyz/reactive-vault-sentinel/
 
@@ -24,7 +24,7 @@ Reactive Network - Lasna testnet (chain 5318007)
        |    - topic/chain/contract/asset filters
        |    - per-asset seq replay defense
        |    - armed stop-loss / take-profit thresholds
-       |    - timestamp cooldown (Base Sepolia has 200ms blocks)
+       |    - timestamp cooldown with stop-loss priority over take-profit
        |  emits Callback(destChainId, vault, gasLimit, payload)
        v
 Destination chain callback proxy
@@ -50,7 +50,7 @@ Implementation note: this build uses the legacy RN/ReactVM subscription model ex
 
 `safeReserve` defaults to the vault deployer so the existing deploy flow works without another constructor argument. The owner can point future protected transfers at a different nonzero address with `setSafeReserve`; the vault itself is rejected as its own reserve. Rotating the reserve does not move funds already protected at an earlier reserve.
 
-Inside `GuardedVaultCallback`, `equityWei` is the exposed ETH still held by the vault contract and `protectedWei` is the cumulative amount this vault has moved into reserve. `exposureBps` is the exposed share of `equityWei + protectedWei`. A stop-loss moves all exposed ETH to `safeReserve`; a take-profit moves half of the exposed ETH, rounding in favor of protection. `protectedWei` is vault-attributable accounting, not a claim about unrelated funds already present at an external reserve address.
+Inside `GuardedVaultCallback`, `equityWei` is the exposed ETH still held by the vault contract and `protectedWei` is the cumulative amount this vault has moved into reserve. `exposureBps` is only the vault accounting ratio of `equityWei` to `equityWei + protectedWei`. It is not current reserve holdings, portfolio market value, or a measure of ETH price risk. A stop-loss moves all exposed ETH to `safeReserve`; a take-profit moves half of the exposed ETH, rounding in favor of protection. `protectedWei` is vault-attributable accounting, not a claim about unrelated funds already present at an external reserve address. Since both sides of the transfer are native ETH, the transfer does not hedge ETH price declines or realize market-value profit.
 
 Callback fees are prepaid to the destination chain callback proxy reserve with `depositTo(vault)` before the first tick. The runbook checks `reserves(vault)` before execution and `debt(vault)` afterward. This prepaid reserve is required because the vault's custom ledgered `pay()` path exceeds the live proxy's 50,000 gas callback-payment budget. The vault still implements `pay()` and `coverDebt()` as a compatibility surface. Both routes share the vault reentrancy lock, debit the amount from `equityWei` before transfer, accumulate `callbackFeesWei`, and keep `equityWei <= address(this).balance` as the strict backing invariant. ETH forced into the contract outside `deposit()` and `receive()` is not silently exposed: it stays outside `equityWei` and outside guardrail transfers until the owner explicitly calls `syncEquity()`.
 
@@ -102,12 +102,12 @@ cp .env.example .env # fill in a TESTNET-ONLY key (see warnings below)
 ## Tests and audits
 
 ```bash
-forge test -vv       # 154 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
-npm test             # 95 Node tests: preflight + simulator state machine + static integrity
+forge test -vv       # 168 Solidity tests: unit, fuzz, rn/vm mode, e2e loop
+npm test             # 111 Node tests: preflight + simulator state machine + static integrity
 node scripts/cdp-audit.mjs   # headless Chrome audit: 4 viewports + screenshots
 ```
 
-## Testnet deploy (3 steps)
+## Testnet deploy
 
 Preflight probes all three RPCs, checks Foundry, and validates `.env` without ever printing secret values:
 
@@ -115,7 +115,7 @@ Preflight probes all three RPCs, checks Foundry, and validates `.env` without ev
 node scripts/reactive-preflight.mjs
 ```
 
-Then the exact commands it prints, in order: origin feed + guarded vault on the destination chain, the vault fee-reserve prefund, a Lasna sentinel dry run without `--broadcast` to verify the creation value, the sentinel broadcast, arming, the take-profit tick, debt checks on both chains, the cooldown wait, then the stop-loss tick and final debt checks. Full checklist in `DEMO.md`.
+Then the exact commands it prints, in order: origin feed + guarded vault on the destination chain, vault funding verification, the vault fee-reserve prefund and reserve verification, a Lasna sentinel dry run without `--broadcast` to verify the creation value, the sentinel broadcast, sentinel balance and subscription verification, arming, the take-profit tick, debt checks on both chains, then the stop-loss tick and final debt checks. Stop-loss priority means the take-profit cooldown does not force a wait before the stop-loss evidence leg. Full checklist in `DEMO.md`.
 
 ### Funding and fee-reserve order
 
@@ -128,20 +128,20 @@ FUND_WEI=200000000000000000 forge script script/DeploySentinel.s.sol:DeploySenti
 FUND_WEI=200000000000000000 forge script script/DeploySentinel.s.sol:DeploySentinel --sig "deployReactive()" --rpc-url https://lasna-rpc.rnk.dev --broadcast -vvv
 ```
 
-That sends 0.2 lREACT with sentinel creation. Do not broadcast until the dry-run trace shows that exact creation value. After each tick, check both debts: the sentinel's `debt(address)` on the legacy system contract `0x0000000000000000000000000000000000fffFfF` and the vault's `debt(address)` through the destination callback proxy. Both should remain zero.
+That sends 0.2 lREACT with sentinel creation. Do not broadcast until the dry-run trace shows that exact creation value. `deployReactive()` requires at least 0.2 lREACT in `FUND_WEI`, verifies the Lasna chain ID and legacy system-contract code, and fails after creation if the new sentinel does not report `subscriptionActive()`. After broadcast, verify that the sentinel balance is positive and `subscriptionActive()` is true. After each tick, check both debts: the sentinel's `debt(address)` on the legacy system contract `0x0000000000000000000000000000000000fffFfF` and the vault's `debt(address)` through the destination callback proxy. Both should remain zero.
 
-Before the first tick, prefund the vault's callback proxy reserve on Base Sepolia with `depositTo(vault)` (for example 0.0005 ETH), then check `reserves(vault)` before execution and `debt(vault)` afterward. The reserve is prepaid because the custom ledgered `pay()` path exceeds the live 50,000 gas callback-payment budget.
+Before the first tick, confirm that the selected destination callback proxy has contract code, then prefund the vault's callback proxy reserve on Base Sepolia with `depositTo(vault)` (for example 0.0005 ETH). Use the interactive signer prompt or an encrypted keystore for that `cast send`; do not expand a private key into process arguments. Check that `reserves(vault)` is positive before execution and `debt(vault)` afterward. The reserve is prepaid because the custom ledgered `pay()` path exceeds the live 50,000 gas callback-payment budget.
 
 ### Important deploy note
 
-The same deployer key must deploy `GuardedVaultCallback` and the `ReactiveVaultSentinel`: the callback proxy injects that deployer address as the authorized RVM ID, and `rvmIdOnly` binds on it. Deploying the two contracts from different keys produces a vault that rejects every authentic callback. `deployDestination()` also compares `DESTINATION_CHAIN_ID` with the live `block.chainid` before broadcast and reverts on a mismatch, so a stale config cannot bind another chain's callback proxy.
+The same deployer key must deploy `GuardedVaultCallback` and the `ReactiveVaultSentinel`: the callback proxy injects that deployer address as the authorized RVM ID, and `rvmIdOnly` binds on it. Deploying the two contracts from different keys produces a vault that rejects every authentic callback. Every deployment-stage entry point now binds its expected chain before broadcast: `deployOrigin()` and `publishTick()` use `ORIGIN_CHAIN_ID`, `deployDestination()` and `armDestination()` use `DESTINATION_CHAIN_ID`, and `deployReactive()` requires Lasna `5318007`. The destination deploy also rejects a callback proxy with no contract code before any funding transaction, so a wrong-RPC or wrong-proxy configuration fails closed.
 
 ### Safety notes
 
 - `.env` is git-ignored. Never commit a private key anywhere; this repo's `.env.example` uses placeholders only.
 - Everything here is testnet-only. The deployer key should be a throwaway funded only with faucet ETH.
 - Guardrail thresholds are baked into the sentinel at construction: that is the "set it and forget it" contract. The destination vault's armed thresholds stay owner-editable on-chain as the live enforcement layer.
-- `react()` writes `lastSeq`/`lastFiredAt` inside the ReactVM copy; `pause()`/`resume()` run on the Reactive Network copy via `service.unsubscribe`/`service.subscribe`, which halts event delivery at the network level.
+- `react()` writes `lastSeq`, `lastFiredAt` and `lastStopLossAt` inside the ReactVM copy; `pause()`/`resume()` run on the Reactive Network copy via `service.unsubscribe`/`service.subscribe`, which halts event delivery at the network level. A take-profit timestamp never suppresses a stop-loss. Repeated stop-loss callbacks remain rate-limited, and any prior callback still rate-limits another take-profit.
 
 ## Repo layout
 
@@ -150,8 +150,8 @@ src/                     the three contracts
 script/DeploySentinel.s.sol   per-purpose forge deploy functions
 scripts/reactive-preflight.mjs   env + RPC + tooling preflight
 scripts/cdp-audit.mjs      headless Chrome CDP audit
-test/                    154-test Foundry suite
-test-node/               95-test Node suite (node:test, zero deps)
+test/                    168-test Foundry suite
+test-node/               111-test Node suite (node:test, zero deps)
 web/simulator.js         shared simulator state machine (UMD)
 web/fonts/               self-hosted IBM Plex (SIL OFL 1.1)
 index.html               interactive cross-chain simulator
@@ -165,4 +165,4 @@ MIT. See `LICENSE`.
 
 ## Hardening additions
 
-The sentinel now pushes the watched asset into the Reactive subscription topic filter when a fixed asset is configured, so unrelated asset events are filtered by the network before they consume delivery and ReactVM work. Zero still means explicit wildcard mode. Callback cooldown and replay sequence state are independent per asset. Stop-loss must stay below take-profit when both are configured, matching the long-position vault model; inverted or equal thresholds revert in both the sentinel and the vault. The deploy flow supports independent `ORIGIN_CHAIN_ID` and `DESTINATION_CHAIN_ID` values, so the walkthrough can be genuinely cross-chain instead of silently forcing both sides onto one chain.
+The sentinel now pushes the watched asset into the Reactive subscription topic filter when a fixed asset is configured, so unrelated asset events are filtered by the network before they consume delivery and ReactVM work. Zero still means explicit wildcard mode. Replay sequence state is independent per asset. Cooldowns are asymmetric by action: a take-profit never suppresses a later stop-loss, repeated stop-loss callbacks stay rate-limited, and take-profit remains rate-limited after any callback. Stop-loss must stay below take-profit when both are configured, matching the long-position vault model; inverted or equal thresholds revert in both the sentinel and the vault. The deploy flow supports independent `ORIGIN_CHAIN_ID` and `DESTINATION_CHAIN_ID` values, so the walkthrough can be genuinely cross-chain instead of silently forcing both sides onto one chain.

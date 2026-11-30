@@ -416,7 +416,7 @@
   <section class="kpis" id="kpis" aria-label="Vault telemetry">
     <div class="kpi" id="kpi-vault"><span class="k">Vault guard</span><span class="kx"><span class="dot"></span><b id="kpiVault">Guarded</b></span></div>
     <div class="kpi" id="kpi-price"><span class="k">Last oracle price</span><span class="kx"><b id="kpiPrice">no ticks</b><small id="kpiPriceUnit"></small><span class="tag" id="kpiZone"></span></span></div>
-    <div class="kpi" id="kpi-exp"><span class="k">Vault exposure</span><span class="kx"><b id="kpiExp">100%</b><span class="meter" aria-hidden="true"><i id="kpiExpBar"></i></span></span></div>
+    <div class="kpi" id="kpi-exp"><span class="k">Vault accounting exposure</span><span class="kx"><b id="kpiExp">100%</b><span class="meter" aria-hidden="true"><i id="kpiExpBar"></i></span></span></div>
     <div class="kpi" id="kpi-exec"><span class="k">Guardrail executions</span><span class="kx"><b id="kpiExec">0</b><small id="kpiExecSplit">0 SL, 0 TP</small></span></div>
   </section>
 
@@ -424,7 +424,7 @@
     <li id="inv-proxy"><span class="k">Callback proxy gate</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
     <li id="inv-rvm"><span class="k">RVM id binding</span><span class="v"><span class="dot"></span><span class="val">bound</span><i class="meta"></i></span></li>
     <li id="inv-replay"><span class="k">Replay guard</span><span class="v"><span class="dot"></span><span class="val">held</span><i class="meta"></i></span></li>
-    <li id="inv-cool"><span class="k">Callback cooldown</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
+    <li id="inv-cool"><span class="k">Cooldown priority</span><span class="v"><span class="dot"></span><span class="val">ready</span><i class="meta"></i></span></li>
     <li id="inv-verify"><span class="k">Vault re-verification</span><span class="v"><span class="dot"></span><span class="val">armed</span><i class="meta"></i></span></li>
     <li id="inv-pause"><span class="k">Emergency pause</span><span class="v"><span class="dot"></span><span class="val">open</span><i class="meta"></i></span></li>
     <li id="inv-sub"><span class="k">Event subscription</span><span class="v"><span class="dot"></span><span class="val">active</span><i class="meta"></i></span></li>
@@ -496,7 +496,7 @@
         <div class="sub" id="d-proxy">proxy 0x476F...3585</div>
         <div class="kv"><span>exposed equity</span><b id="d-eq">-</b></div>
         <div class="kv"><span>cumulative protected</span><b id="d-prot">-</b></div>
-        <div class="kv"><span>exposure</span><b id="d-exp">100%</b></div>
+        <div class="kv"><span>accounting exposure</span><b id="d-exp">100%</b></div>
         <div class="kv"><span>guard</span><b id="d-guard">armed</b></div>
         <div class="kv"><span>records</span><b id="d-rec">0</b></div>
         <div class="kv"><span>paused</span><b id="d-pause">no</b></div>
@@ -520,13 +520,13 @@
     </section>
 
     <section class="panel a-chart chart-box" aria-labelledby="chartTitle">
-      <div class="ph"><h2 id="chartTitle">Vault exposure</h2><span class="legend" aria-hidden="true"><span><i class="sl"></i>stop-loss</span><span><i class="tp"></i>take-profit</span></span></div>
-      <svg id="equitySvg" role="img" aria-label="vault exposure over simulated events"></svg>
+      <div class="ph"><h2 id="chartTitle">Vault accounting exposure</h2><span class="legend" aria-hidden="true"><span><i class="sl"></i>stop-loss</span><span><i class="tp"></i>take-profit</span></span></div>
+      <svg id="equitySvg" role="img" aria-label="vault accounting exposure over simulated events"></svg>
       <div class="stat" id="eqStats"></div>
     </section>
   </div>
 
-  <div class="note">Offline simulation of the on-chain loop's successful-transfer path, including the native-token move from exposed vault equity to the protected safeReserve. It does not model balance shortfalls, reserve rejection, or proxy fee debits. Nothing here touches a network; real testnet deploy steps live in README.md.</div>
+  <div class="note">Offline simulation of the on-chain loop's successful-transfer path, including the native-token move from exposed vault equity to the protected safeReserve. Vault accounting exposure is only the ratio of exposed vault wei to vault-attributed protected transfers; because the asset remains native ETH at both addresses, that transfer does not hedge ETH price declines or realize market-value profit. The simulator does not model balance shortfalls, reserve rejection, or proxy fee debits. Nothing here touches a network; real testnet deploy steps live in README.md.</div>
 </div>
 
 <script src="web/simulator.js"></script>
@@ -546,7 +546,8 @@
   var counts = { forged: 0, replay: 0 };
   // The topology describes whichever engine instance and asset produced the last action.
   var focus = { inst: sim, asset: sim.config.watchedAsset, tag: "primary" };
-  function cooldownLeft(inst, asset) { var a = asset || inst.config.watchedAsset; var last = inst.rvm.lastFiredAt[a] || 0; return last ? Math.max(0, last + inst.config.cooldownSec - inst.now) : 0; }
+  function stopLossCooldownLeft(inst, asset) { var a = asset || inst.config.watchedAsset; var last = (inst.rvm.lastStopLossAt || {})[a] || 0; return last ? Math.max(0, last + inst.config.cooldownSec - inst.now) : 0; }
+  function takeProfitCooldownLeft(inst, asset) { var a = asset || inst.config.watchedAsset; var last = inst.rvm.lastFiredAt[a] || 0; return last ? Math.max(0, last + inst.config.cooldownSec - inst.now) : 0; }
   var lastVerdict = {};
 
   function fmtE8(v) { return (v / 1e8).toFixed(2); }
@@ -622,11 +623,13 @@
       return "seq " + (m.origin.seq[a] || 0) + " · " + (last ? fmtE8(last) + " USD" : "no ticks yet");
     }
     if (i === 1) {
-      var cd = cooldownLeft(m);
-      return (cd ? "cooling " + cd + "s" : m.rn.subscriptionActive ? "subscribed" : "unsubscribed") + " · lastSeq " + (m.rvm.lastSeq[a] || 0);
+      var cdSl = stopLossCooldownLeft(m, a), cdTp = takeProfitCooldownLeft(m, a);
+      var cool = cdSl ? "sl cooling " + cdSl + "s" : "sl ready";
+      cool += cdTp ? " · tp cooling " + cdTp + "s" : " · tp ready";
+      return (m.rn.subscriptionActive ? cool : "unsubscribed") + " · lastSeq " + (m.rvm.lastSeq[a] || 0);
     }
     if (i === 2) return "callback gas " + SentinelSim.CALLBACK_GAS_LIMIT.toLocaleString("en-US");
-    return "exposure " + (m.dest.exposureBps / 100).toFixed(0) + "% · " + (m.dest.paused ? "paused" : m.dest.guard.armed ? "armed" : "disarmed");
+    return "accounting exposure " + (m.dest.exposureBps / 100).toFixed(0) + "% · " + (m.dest.paused ? "paused" : m.dest.guard.armed ? "armed" : "disarmed");
   }
 
   function fit(text, px) {
@@ -995,10 +998,15 @@
     setInv("inv-proxy", "ok", "held", counts.forged ? counts.forged + " forged" : shortAddr(sim.config.callbackProxy));
     setInv("inv-rvm", "ok", "bound", shortAddr(sim.config.deployerRvmId));
     setInv("inv-replay", "ok", "held", counts.replay ? counts.replay + " blocked" : "per asset seq");
-    var cdMain = cooldownLeft(sim), cdWall = cooldownLeft(wsim);
-    if (cdMain || cdWall) setInv("inv-cool", "warn", (cdMain >= cdWall ? cdMain : cdWall) + "s left",
-      cdMain >= cdWall ? "primary" : "watch-all");
-    else setInv("inv-cool", "ok", "ready", sim.config.cooldownSec + "s window");
+    var cdMain = takeProfitCooldownLeft(sim), cdWall = takeProfitCooldownLeft(wsim);
+    var cdMainSl = stopLossCooldownLeft(sim), cdWallSl = stopLossCooldownLeft(wsim);
+    if (cdMain || cdWall) {
+      var primarySlow = cdMain >= cdWall;
+      setInv("inv-cool", "warn", (primarySlow ? cdMain : cdWall) + "s left",
+        (primarySlow ? cdMainSl : cdWallSl) ? "repeated sl limited" : "stop-loss ready");
+    } else {
+      setInv("inv-cool", "ok", "ready", "stop-loss priority");
+    }
     setInv("inv-verify", sim.dest.guard.armed ? "ok" : "warn", sim.dest.guard.armed ? "armed" : "disarmed",
       sim.dest.guard.stopLossE8 / 1e8 + " / " + sim.dest.guard.takeProfitE8 / 1e8);
     setInv("inv-pause", sim.dest.paused ? "bad" : "ok", sim.dest.paused ? "paused" : "open", sim.dest.paused ? "rejecting" : "");

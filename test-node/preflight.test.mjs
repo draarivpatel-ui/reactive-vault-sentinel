@@ -8,6 +8,8 @@ import {
   validateEnv,
   deployCommands,
   rpcPost,
+  proxyHasCode,
+  envDisplayPath,
   checkTools,
   main,
 } from "../scripts/reactive-preflight.mjs";
@@ -19,6 +21,7 @@ const GOOD_ENV = {
   WATCHED_ASSET: "0x0000000000000000000000000000000000000001",
   STOP_LOSS_E8: "180000000000",
   TAKE_PROFIT_E8: "320000000000",
+  FUND_WEI: "1000000000000000",
   CALLBACK_PROXY: "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
 };
 
@@ -122,6 +125,32 @@ test("validateEnv rejects non-numeric thresholds", () => {
   assert.ok(res.problems.some((p) => /STOP_LOSS_E8/.test(p)));
 });
 
+test("validateEnv rejects missing FUND_WEI before the demo can produce empty evidence", () => {
+  const env = { ...GOOD_ENV };
+  delete env.FUND_WEI;
+  const res = validateEnv(env);
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /FUND_WEI: missing/.test(p)));
+});
+
+test("validateEnv rejects zero FUND_WEI", () => {
+  const res = validateEnv({ ...GOOD_ENV, FUND_WEI: "0" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /FUND_WEI: must be positive/.test(p)));
+});
+
+test("validateEnv rejects nonnumeric FUND_WEI before forge does", () => {
+  const res = validateEnv({ ...GOOD_ENV, FUND_WEI: "0.001 ether" });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /FUND_WEI: not a uint256 integer/.test(p)));
+});
+
+test("validateEnv rejects FUND_WEI above uint256", () => {
+  const res = validateEnv({ ...GOOD_ENV, FUND_WEI: (1n << 256n).toString() });
+  assert.equal(res.ok, false);
+  assert.ok(res.problems.some((p) => /exceeds uint256/.test(p)));
+});
+
 test("deployCommands emit the 3-step flow with correct sigs", () => {
   const cmds = deployCommands(GOOD_ENV);
   const joined = cmds.join("\n");
@@ -147,6 +176,46 @@ test("deployCommands never embed secret values", () => {
   assert.ok(!cmds.includes(FAKE_KEY));
 });
 
+test("deployCommands keeps private keys out of process arguments", () => {
+  const joined = deployCommands(GOOD_ENV).join("\n");
+  assert.match(joined, /--interactive/);
+  assert.equal(joined.includes("--private-key"), false);
+  assert.equal(joined.includes("$PRIVATE_KEY"), false);
+});
+
+test("deployCommands marks the default Base Sepolia commands as chain-specific", () => {
+  const joined = deployCommands(GOOD_ENV).join("\n");
+  assert.match(joined, /Base Sepolia-specific callback-fee reserve/);
+  assert.match(joined, /Base Sepolia-specific take-profit tick/);
+  assert.match(joined, /Base Sepolia-specific stop-loss tick/);
+});
+
+test("deployCommands prints vault reserve and sentinel funding verification", () => {
+  const joined = deployCommands(GOOD_ENV).join("\n");
+  assert.match(joined, /vault funding check/);
+  assert.match(joined, /equityWei\(\)\(uint256\)/);
+  assert.match(joined, /cast balance "\$VAULT_CALLBACK"/);
+  assert.match(joined, /cast code 0x476F44b11F5C942c58f4c8E3d0300E5710743585/);
+  assert.match(joined, /reserves output must be positive/);
+  assert.match(joined, /cast balance "\$SENTINEL_ADDR"/);
+  assert.match(joined, /subscriptionActive\(\)\(bool\)/);
+  assert.match(joined, /sentinel balance must be positive and subscriptionActive must be true/);
+});
+
+test("deployCommands requires ReactScan receipt tracing and positive ProtectedTransfer evidence", () => {
+  const joined = deployCommands(GOOD_ENV).join("\n");
+  assert.match(joined, /https:\/\/lasna\.reactscan\.net/);
+  assert.match(joined, /ProtectedTransfer with amount greater than zero/);
+  assert.match(joined, /recordCount is supporting evidence only/);
+  assert.equal(joined.includes("cast logs"), false);
+});
+
+test("deployCommands does not impose a take-profit cooldown wait before stop-loss", () => {
+  const joined = deployCommands(GOOD_ENV).join("\n");
+  assert.match(joined, /no take-profit cooldown wait is needed/);
+  assert.equal(/wait at least/.test(joined), false);
+});
+
 test("rpcPost posts jsonrpc and returns result", async () => {
   let seen;
   const fakeFetch = async (url, opts) => {
@@ -166,6 +235,22 @@ test("rpcPost throws on rpc error object", async () => {
 test("rpcPost propagates network failure", async () => {
   const fakeFetch = async () => { throw new Error("conn refused"); };
   await assert.rejects(() => rpcPost("u", "eth_chainId", [], fakeFetch), /conn refused/);
+});
+
+test("proxyHasCode accepts a nonempty eth_getCode result", async () => {
+  const fakeFetch = async () => ({ json: async () => ({ result: "0x6000" }) });
+  assert.equal(await proxyHasCode("https://rpc.test", "0x0000000000000000000000000000000000000001", fakeFetch), true);
+});
+
+test("proxyHasCode rejects an empty eth_getCode result", async () => {
+  const fakeFetch = async () => ({ json: async () => ({ result: "0x" }) });
+  assert.equal(await proxyHasCode("https://rpc.test", "0x0000000000000000000000000000000000000001", fakeFetch), false);
+});
+
+test("envDisplayPath uses relative labels and hides machine paths", () => {
+  assert.equal(envDisplayPath("/repo/.env", "/repo"), ".env");
+  assert.equal(envDisplayPath("/outside/.env", "/repo"), "custom env file");
+  assert.equal(envDisplayPath("/repo/nested/.env", "/repo"), "nested/.env");
 });
 
 test("checkTools reports versions from injected exec", () => {
@@ -190,6 +275,8 @@ test("main offline returns nonzero when .env missing and tools stubbed bad", asy
   const out = lines.join("\n");
   assert.match(out, /PREFLIGHT FAIL/);
   assert.match(out, /forge/);
+  assert.match(out, /\.env missing/);
+  assert.equal(out.includes("/nonexistent-root-xyz"), false);
 });
 
 test("main prints deploy commands section", async () => {
@@ -206,7 +293,7 @@ test("main never prints the private key value", async () => {
   const lines = [];
   const dir = await import("node:fs").then((fs) => fs.mkdtempSync("/tmp/rv-preflight-"));
   await import("node:fs").then((fs) =>
-    fs.writeFileSync(`${dir}/.env`, `PRIVATE_KEY=${FAKE_KEY}\nDESTINATION_CHAIN_ID=84532\nWATCHED_ASSET=0x0000000000000000000000000000000000000001\nSTOP_LOSS_E8=1\nTAKE_PROFIT_E8=2\n`)
+    fs.writeFileSync(`${dir}/.env`, `PRIVATE_KEY=${FAKE_KEY}\nDESTINATION_CHAIN_ID=84532\nWATCHED_ASSET=0x0000000000000000000000000000000000000001\nSTOP_LOSS_E8=1\nTAKE_PROFIT_E8=2\nFUND_WEI=1000000000000000\n`)
   );
   await main(["--offline"], {
     root: dir,
@@ -224,7 +311,7 @@ test("main offline reports pass only when env and tools are good", async () => {
   const dir = fs.mkdtempSync("/tmp/rv-preflight-");
   fs.writeFileSync(
     `${dir}/.env`,
-    `PRIVATE_KEY=${FAKE_KEY}\nDESTINATION_CHAIN_ID=84532\nWATCHED_ASSET=0x0000000000000000000000000000000000000001\nSTOP_LOSS_E8=1\nTAKE_PROFIT_E8=2\nCALLBACK_PROXY=0x476F44b11F5C942c58f4c8E3d0300E5710743585\n`
+    `PRIVATE_KEY=${FAKE_KEY}\nDESTINATION_CHAIN_ID=84532\nWATCHED_ASSET=0x0000000000000000000000000000000000000001\nSTOP_LOSS_E8=1\nTAKE_PROFIT_E8=2\nFUND_WEI=1000000000000000\nCALLBACK_PROXY=0x476F44b11F5C942c58f4c8E3d0300E5710743585\n`
   );
   const lines = [];
   const fails = await main(["--offline"], {

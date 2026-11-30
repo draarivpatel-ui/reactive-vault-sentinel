@@ -72,7 +72,7 @@
       origin: { seq: {}, latest: {}, ticks: [] },
       // reactive network copy (RN) + ReactVM copy (rvm)
       rn: { subscriptionActive: true },
-      rvm: { lastSeq: {}, lastFiredAt: {}, fired: [] },
+      rvm: { lastSeq: {}, lastFiredAt: {}, lastStopLossAt: {}, fired: [] },
       // destination chain (GuardedVaultCallback)
       dest: {
         guard: { stopLossE8: 0, takeProfitE8: 0, armed: false },
@@ -214,12 +214,15 @@
       if (sim.config.stopLossE8 > 0 && d.priceE8 <= sim.config.stopLossE8) action = ACTION_STOP_LOSS;
       else if (sim.config.takeProfitE8 > 0 && d.priceE8 >= sim.config.takeProfitE8) action = ACTION_TAKE_PROFIT;
       if (action === 0) return stage("reactive", true, "react", "no guardrail breached, no callback");
-      var lastFire = sim.rvm.lastFiredAt[asset] || 0;
-      if (lastFire !== 0) {
-        if (sim.now < lastFire || sim.now - lastFire < sim.config.cooldownSec) {
+      var lastForAction = action === ACTION_STOP_LOSS
+        ? (sim.rvm.lastStopLossAt[asset] || 0)
+        : (sim.rvm.lastFiredAt[asset] || 0);
+      if (lastForAction !== 0) {
+        if (sim.now < lastForAction || sim.now - lastForAction < sim.config.cooldownSec) {
           return stage("reactive", false, "react", "cooldown active for " + asset + ", callback suppressed");
         }
       }
+      if (action === ACTION_STOP_LOSS) sim.rvm.lastStopLossAt[asset] = sim.now;
       sim.rvm.lastFiredAt[asset] = sim.now;
       var payload = { fn: "executeGuardrail(address,uint8,address,uint256,uint256)", action: action, asset: asset, priceE8: d.priceE8, seq: d.seq };
       stage("reactive", true, "Callback emitted", "dest=" + sim.config.destinationChainId + " gas=" + CALLBACK_GAS_LIMIT + " action=" + action + " seq=" + d.seq);

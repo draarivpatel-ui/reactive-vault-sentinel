@@ -167,6 +167,33 @@ test("breach after cooldown window fires again", () => {
   assert.equal(sim.dest.executionLog.length, 2);
 });
 
+test("take-profit cooldown does not suppress a subsequent stop-loss", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(4000e8, { dt: 1 });
+  sim.emitTick(1700e8, { dt: 2 });
+  assert.equal(sim.dest.executionLog.length, 2);
+  assert.equal(sim.dest.executionLog[0].action, ACTION_TAKE_PROFIT);
+  assert.equal(sim.dest.executionLog[1].action, ACTION_STOP_LOSS);
+  assert.equal(sim.rvm.lastStopLossAt[CFG.watchedAsset] > 0, true);
+});
+
+test("repeated stop-loss remains rate-limited after the priority override", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(4000e8, { dt: 1 });
+  sim.emitTick(1700e8, { dt: 2 });
+  sim.emitTick(1600e8, { dt: 3 });
+  assert.equal(sim.dest.executionLog.length, 2);
+  assert.ok(sim.trace.some((t) => /cooldown active/.test(t.detail)));
+});
+
+test("a prior stop-loss still suppresses take-profit inside the cooldown", () => {
+  const sim = createSimulator(CFG);
+  sim.emitTick(1700e8, { dt: 1 });
+  sim.emitTick(4000e8, { dt: 2 });
+  assert.equal(sim.dest.executionLog.length, 1);
+  assert.equal(sim.dest.executionLog[0].action, ACTION_STOP_LOSS);
+});
+
 test("wildcard sentinel tracks seq per asset so interleaved assets both fire", () => {
   const sim = createSimulator({ ...CFG, watchedAsset: null, cooldownSec: 0 });
   sim.emitTick(1700e8, { asset: "0xAAA" });
@@ -515,4 +542,15 @@ test("README qualifies the simulator as a successful-transfer demo model", () =>
   assert.match(readme, /does not model balance shortfalls/i);
   assert.match(readme, /reserve rejection/i);
   assert.match(readme, /proxy fee debits/i);
+});
+
+test("README and UI frame exposure as vault accounting rather than an ETH price hedge", () => {
+  const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(readme, /vault accounting ratio/i);
+  assert.match(readme, /does not hedge ETH price declines/i);
+  assert.match(readme, /realize market-value profit/i);
+  assert.match(html, /Vault accounting exposure/);
+  assert.match(html, /does not hedge ETH price declines/i);
+  assert.match(html, /realize market-value profit/i);
 });
